@@ -1,0 +1,204 @@
+# Автосборка релиза CertTracker на серверах GitHub.
+#
+# Как выпустить версию: загрузите изменённые файлы в репозиторий и создайте релиз с тегом версии,
+# например v1.0.1 (Releases -> Draft a new release -> новый тег -> Publish release).
+# Через 5-10 минут в релизе появятся файлы:
+#   CertTracker.exe, CertTracker.exe.sha256           - Windows 10 (1809+) и 11            (Python 3.12, PySide6)
+#   CertTracker_Win7.exe, CertTracker_Win7.exe.sha256 - Windows 7 SP1, 8, 8.1, старые 10  (Python 3.8, PySide2)
+#   CertTrackerSetup.exe                              - установщик для всех систем, сам выбирает нужную редакцию
+# Программы у сотрудников сами предложат обновиться (каждая берёт свою редакцию).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:      # ручной запуск для проверки: Actions -> Release -> Run workflow (релиз не создаётся)
+
+permissions:
+  contents: write
+
+jobs:
+  # Автотесты логики (даты, статусы, очередь писем, Telegram, импорт, отчёты, обновление).
+  # Если тест не прошёл, сборка не запускается: ошибка не попадёт в релиз.
+  test:
+    name: Автотесты
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+      - run: pip install openpyxl
+      - run: python -I -W ignore -m unittest discover -s tests -v
+
+  # ---------------------------------------------------------------------------
+  modern:
+    name: Windows 10/11 (PySide6)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Версия из тега
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          (Get-Content ct_core.py -Raw -Encoding utf8) -replace 'APP_VERSION = "[^"]*"', "APP_VERSION = `"$v`"" | Set-Content ct_core.py -Encoding utf8 -NoNewline
+          if (-not (Select-String -Path ct_core.py -SimpleMatch "APP_VERSION = `"$v`"" -Quiet)) { throw "Номер версии $v не записан в ct_core.py" }
+          $four = ($v.Split('.') + @('0','0','0'))[0..3] -join '.'
+          $c = $four -replace '\.', ', '
+          foreach ($f in 'version_info.txt','version_info_setup.txt') {
+            (Get-Content $f -Raw -Encoding utf8) -replace '\d+\.\d+\.\d+\.\d+', $four -replace '\((\d+, ){3}\d+\)', "($c)" | Set-Content $f -Encoding utf8 -NoNewline
+          }
+
+      - name: Сборка
+        shell: cmd
+        env:
+          NOPAUSE: '1'
+          CT_SELFTEST_OFFSCREEN: '1'
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: 'utf-8'
+        run: build.bat
+
+      - name: Журнал сборки (показать при ошибке)
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build_log.txt) { Get-Content build_log.txt -Tail 80 -Encoding utf8 } else { "build_log.txt не создан" }
+          Get-ChildItem | Select-Object Name, Length | Format-Table | Out-String
+
+      - name: Контрольная сумма
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash CertTracker.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  CertTracker.exe" | Set-Content CertTracker.exe.sha256 -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modern
+          path: |
+            CertTracker.exe
+            CertTracker.exe.sha256
+            build_log.txt
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  legacy:
+    needs: test
+    name: Windows 7/8 (PySide2) и установщик
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 32-разрядный Python 3.8: последний, который работает на Windows 7.
+      # 32 бита = один файл подходит и для 32-, и для 64-разрядных систем.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+          architecture: 'x86'
+
+      - name: Версия из тега
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          (Get-Content ct_core.py -Raw -Encoding utf8) -replace 'APP_VERSION = "[^"]*"', "APP_VERSION = `"$v`"" | Set-Content ct_core.py -Encoding utf8 -NoNewline
+          if (-not (Select-String -Path ct_core.py -SimpleMatch "APP_VERSION = `"$v`"" -Quiet)) { throw "Номер версии $v не записан в ct_core.py" }
+          $four = ($v.Split('.') + @('0','0','0'))[0..3] -join '.'
+          $c = $four -replace '\.', ', '
+          foreach ($f in 'version_info.txt','version_info_setup.txt') {
+            (Get-Content $f -Raw -Encoding utf8) -replace '\d+\.\d+\.\d+\.\d+', $four -replace '\((\d+, ){3}\d+\)', "($c)" | Set-Content $f -Encoding utf8 -NoNewline
+          }
+
+      - name: Установка компонентов
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "PySide2==5.15.2.1" "openpyxl>=3.1,<4" certifi "pyinstaller==5.13.2"
+          python -c "import struct,sys; print(sys.version); print('bit:', struct.calcsize('P')*8)"
+
+      - name: Сборка CertTracker_Win7.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --distpath dist_legacy --workpath build_legacy CertTracker_legacy.spec
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller завершился с ошибкой $LASTEXITCODE" }
+          Copy-Item dist_legacy\CertTracker.exe CertTracker_Win7.exe
+          "{0:N1} MB" -f ((Get-Item CertTracker_Win7.exe).Length / 1MB)
+
+      - name: Самопроверка CertTracker_Win7.exe
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'ct_selftest'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $env:CERTTRACKER_DATA = Join-Path $tmp 'data'
+          $env:CERTTRACKER_SELFTEST_OUT = Join-Path $tmp 'result.txt'
+          $p = Start-Process -FilePath (Resolve-Path .\CertTracker_Win7.exe) -ArgumentList '--selftest' -Wait -PassThru
+          $res = if (Test-Path $env:CERTTRACKER_SELFTEST_OUT) { Get-Content $env:CERTTRACKER_SELFTEST_OUT -Raw } else { '(no result)' }
+          "exit code: $($p.ExitCode); result: $res"
+          if ($p.ExitCode -ne 0 -or -not $res.StartsWith('OK')) { throw "Selftest failed" }
+
+      - name: Установщик CertTrackerSetup.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name CertTrackerSetup --icon app.ico --version-file version_info_setup.txt --add-data "app.ico;." --distpath setup_dist --workpath setup_build installer.py
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller (installer) failed with $LASTEXITCODE" }
+          Copy-Item setup_dist\CertTrackerSetup.exe CertTrackerSetup.exe
+          $p = Start-Process -FilePath (Resolve-Path .\CertTrackerSetup.exe) -ArgumentList '--selftest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            "::warning::Installer selftest failed (exit code $($p.ExitCode))"
+            Get-Content (Join-Path $env:TEMP 'CertTrackerSetup_log.txt') -ErrorAction SilentlyContinue
+          }
+
+      - name: Контрольная сумма
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash CertTracker_Win7.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  CertTracker_Win7.exe" | Set-Content CertTracker_Win7.exe.sha256 -Encoding ascii
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy
+          path: |
+            CertTracker_Win7.exe
+            CertTracker_Win7.exe.sha256
+            CertTrackerSetup.exe
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  release:
+    name: Публикация релиза
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [modern, legacy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Файлы релиза
+        run: ls -l out
+
+      - name: Публикация
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="${{ github.ref_name }}"
+          files="out/CertTracker.exe out/CertTracker.exe.sha256 out/CertTracker_Win7.exe out/CertTracker_Win7.exe.sha256 out/CertTrackerSetup.exe"
+          for f in $files; do test -s "$f" || { echo "Нет файла $f"; exit 1; }; done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # релиз уже создан вручную на сайте: просто добавляем файлы
+            gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" $files --title "Версия $tag" --generate-notes
+          fi
