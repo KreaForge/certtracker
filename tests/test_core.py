@@ -103,37 +103,6 @@ class DatabaseTests(unittest.TestCase):
         self.assertIsNone(db.last_failed_age_minutes("warn", 1))
 
 
-class SharedSettings(unittest.TestCase):
-    def test_roundtrip_excludes_private_fields(self):
-        path = os.path.join(_env.DATA, "shared.json")
-        cfg = dict(core.DEFAULT_CONFIG, smtp_host="smtp.x.ru", smtp_password="SECRET", smtp_user="me@x.ru",
-                   from_addr="me@x.ru", telegram_token="1:AAA", report_recipient="boss@x.ru", notify_days=45)
-        core.export_shared_settings(cfg, path)
-        raw = open(path, encoding="utf-8").read()
-        self.assertNotIn("SECRET", raw)
-        self.assertNotIn("me@x.ru", raw)
-        target = dict(core.DEFAULT_CONFIG)
-        applied = core.import_shared_settings(path, target)
-        self.assertIn("smtp_host", applied)
-        self.assertEqual((target["smtp_host"], target["notify_days"], target["telegram_token"]),
-                         ("smtp.x.ru", 45, "1:AAA"))
-        self.assertEqual(target["smtp_password"], "")
-
-    def test_rejects_foreign_file_and_bad_types(self):
-        path = os.path.join(_env.DATA, "bad.json")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"hello": 1}, f)
-        with self.assertRaises(ValueError):
-            core.import_shared_settings(path, {})
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"kind": "shared-settings", "settings": {"smtp_port": "465", "notify_days": True,
-                                                               "evil_key": "x", "smtp_host": " h "}}, f)
-        cfg = {}
-        applied = core.import_shared_settings(path, cfg)
-        self.assertEqual(applied, ["smtp_host"])          # строка вместо числа, bool вместо int, чужой ключ - отброшены
-        self.assertEqual(cfg, {"smtp_host": "h"})
-
-
 class Edition(unittest.TestCase):
     def test_update_repo_depends_on_edition(self):
         self.assertEqual(core.UPDATE_REPO_MODERN, "KreaForge/certtracker")

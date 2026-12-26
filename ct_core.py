@@ -177,7 +177,8 @@ DEFAULT_CONFIG = {
     "telegram_token": "",            # токен бота от @BotFather (пусто - Telegram не используется)
     "telegram_bot_username": "",
     "wizard_done": False,            # мастер первого запуска пройден или пропущен
-    "big_font": False,               # крупный шрифт интерфейса
+    "big_font": False,               # устарело: заменено на ui_scale (учитывается, если ui_scale не задан)
+    "ui_scale": "auto",              # масштаб интерфейса: "auto" или 1.0 / 1.25 / 1.5 / 1.75 / 2.0
     "theme": "light",                # тема оформления: light / dark / auto (как в Windows)
 }
 
@@ -630,47 +631,104 @@ class Database:
 os.makedirs(BACKUP_DIR, exist_ok=True)
 
 
+# ---------------------------------------------------------------------------
+# Удаление программы без скриптов: отдельная копия exe убирает файлы после выхода основной программы
+# ---------------------------------------------------------------------------
+
+def _safe_target(path: str) -> bool:
+    """Не даём удалить корень диска и слишком «верхние» папки, даже если файл задания испорчен."""
+    import ntpath
+    text = str(path).replace("\\", "/")
+    if re.match(r"^[A-Za-z]:", text):                 # путь Windows с буквой диска
+        norm = ntpath.normpath(text).replace("\\", "/")
+    else:
+        norm = os.path.abspath(str(path)).replace("\\", "/")
+    parts = [x for x in norm.split("/") if x and not re.match(r"^[A-Za-z]:$", x)]
+    return len(parts) >= 2
+
+
+def remove_path_retry(path: str, tries: int = 20, delay: float = 1.0) -> bool:
+    """Удаляет файл или папку; пока файл занят (программа ещё закрывается), повторяет попытки."""
+    if not _safe_target(path):
+        return False
+    for i in range(max(1, tries)):
+        if not os.path.lexists(path):
+            return True
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+        except OSError:
+            pass
+        if not os.path.lexists(path):
+            return True
+        if i + 1 < tries:
+            time.sleep(delay)
+    return not os.path.lexists(path)
+
+
+def run_cleanup(job_path: str, tries: int = 30, delay: float = 1.0, first_wait: float = 3.0) -> bool:
+    """Выполняет задание на удаление: {"remove": [пути], "remove_if_empty": [папки], "self_exe": "копия"}."""
+    with open(job_path, encoding="utf-8") as f:
+        job = json.load(f)
+    time.sleep(first_wait)
+    ok = True
+    for p in job.get("remove", []):
+        ok = remove_path_retry(str(p), tries, delay) and ok
+    for d in job.get("remove_if_empty", []):
+        try:
+            if _safe_target(str(d)) and os.path.isdir(d) and not os.listdir(d):
+                os.rmdir(d)
+        except OSError:
+            pass
+    try:
+        os.remove(job_path)
+    except OSError:
+        pass
+    me = job.get("self_exe")
+    if me and sys.platform == "win32":
+        try:   # свою копию в TEMP удалит Windows при ближайшей перезагрузке
+            import ctypes
+            ctypes.windll.kernel32.MoveFileExW(str(me), None, 0x4)
+        except Exception:
+            pass
+    return ok
+
 
 # ---------------------------------------------------------------------------
-# Файл настроек для коллег (сервер почты, токен бота Telegram и т.п.; личные данные не входят)
+# Масштаб интерфейса
 # ---------------------------------------------------------------------------
 
-SHARED_SETTING_KEYS = {
-    "smtp_host": str, "smtp_port": int, "use_ssl": bool, "report_recipient": str, "notify_days": int,
-    "telegram_token": str, "telegram_bot_username": str, "auto_backup_enabled": bool,
-    "auto_backup_days": int, "update_auto": bool,
-}
+UI_SCALE_CHOICES = (("auto", "Авто"), ("1.0", "100%"), ("1.25", "125%"), ("1.5", "150%"),
+                    ("1.75", "175%"), ("2.0", "200%"))
 
 
-def export_shared_settings(cfg: dict, path: str) -> None:
-    """Сохраняет настройки, которые администратор раздаёт сотрудникам. Логин и пароль почты не входят."""
-    data = {"app": APP_NAME, "kind": "shared-settings", "version": 1,
-            "settings": {k: cfg.get(k, DEFAULT_CONFIG.get(k)) for k in SHARED_SETTING_KEYS}}
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+def auto_ui_scale(native_width_px: float, width_mm: float, dpr: float) -> float:
+    """Дополнительный масштаб, если Windows показывает интерфейс мельче, чем нужно для размера экрана.
+
+    Плотность экрана считаем по физическому размеру: большой 4K-монитор на 100% даёт ~140 ppi вместо
+    привычных ~96, и интерфейс выглядит мелким. Если же Windows уже включил 125-150%, добавка не нужна."""
+    try:
+        if width_mm <= 0 or native_width_px <= 0 or dpr <= 0:
+            return 1.0
+        ppi = native_width_px / (width_mm / 25.4)
+        if not 70 <= ppi <= 400:                 # EDID врёт (проекторы, переходники): не доверяем
+            return 1.0
+        ratio = ppi / (96.0 * dpr)
+        if ratio < 1.15:
+            return 1.0
+        return max(1.0, min(1.75, round(ratio * 4) / 4))
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 1.0
 
 
-def import_shared_settings(path: str, cfg: dict) -> list:
-    """Применяет файл настроек к cfg. Возвращает список применённых ключей.
-    Неизвестные ключи и значения неверного типа игнорируются."""
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, dict) or data.get("kind") != "shared-settings" \
-            or not isinstance(data.get("settings"), dict):
-        raise ValueError("Это не файл настроек программы")
-    applied = []
-    for key, typ in SHARED_SETTING_KEYS.items():
-        if key not in data["settings"]:
-            continue
-        val = data["settings"][key]
-        if typ is bool and isinstance(val, bool):
-            pass
-        elif typ is int and isinstance(val, int) and not isinstance(val, bool):
-            pass
-        elif typ is str and isinstance(val, str):
-            val = val.strip()
-        else:
-            continue
-        cfg[key] = val
-        applied.append(key)
-    return applied
+def resolve_ui_scale(setting, auto_value: float = 1.0) -> float:
+    """'auto' -> auto_value, число или строка с числом -> оно же (в пределах 0.75..2.5), мусор -> 1.0."""
+    if str(setting).strip().lower() in ("", "auto"):
+        return max(1.0, float(auto_value))
+    try:
+        v = float(str(setting).replace(",", "."))
+    except ValueError:
+        return 1.0
+    return max(0.75, min(2.5, v))

@@ -147,3 +147,30 @@ def restart_after_update() -> None:
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+
+def summarize_notes(body: str, max_items: int = 8, max_len: int = 120):
+    """Описание релиза GitHub -> (список коротких пунктов, сколько пунктов не поместилось).
+
+    Убирает разметку (#, **, ссылки), служебные строки GitHub («Full Changelog», «by @user in …»)
+    и обрезает длинные строки, чтобы текст читался в уведомлении и в окне обновления."""
+    items = []
+    for raw in (body or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or set(line) <= set("-=_* "):
+            continue                                     # пустые строки, заголовки, разделители
+        low = line.lower()
+        if "full changelog" in low or "new contributors" in low or low.startswith("<!--"):
+            continue
+        line = re.sub(r"^(>\s*)+", "", line)
+        line = re.sub(r"^(?:[-*+\u2022]|\d+[.)])\s+", "", line)
+        line = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line)           # [текст](ссылка) -> текст
+        line = re.sub(r"https?://\S+", "", line)
+        line = re.sub(r"\s+by\s+@\S+\s*(?:in)?\s*$", "", line)          # «... by @user in <url>»
+        line = re.sub(r"[*_`~]", "", line).strip(" -:\u2013")
+        if len(line) < 3:
+            continue
+        if len(line) > max_len:
+            line = line[:max_len - 1].rstrip() + "\u2026"
+        items.append(line)
+    return items[:max_items], max(0, len(items) - max_items)

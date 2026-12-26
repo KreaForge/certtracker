@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 import ct_telegram as tg
 import ct_theme as theme
-from ct_core import APP_TITLE, import_shared_settings, log_error, save_config, split_emails
+from ct_core import APP_TITLE, log_error, save_config, split_emails
 from ct_mail import detect_provider, explain_mail_error, looks_like_email, send_email
 
 OK_COLOR, BAD_COLOR, MUTED = "#1E7B4F", "#C62828", "#6B7280"
@@ -27,6 +27,27 @@ def _open_url(url: str) -> None:
         QDesktopServices.openUrl(QUrl(url))
     except Exception as e:                                      # noqa: BLE001
         log_error(f"Не удалось открыть ссылку {url}: {e}")
+
+
+def password_field(edit):
+    """Поле пароля с кнопкой «Показать»/«Скрыть»: неопытным пользователям трудно вводить пароль вслепую."""
+    box = QWidget()
+    h = QHBoxLayout(box)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(6)
+    btn = QPushButton("Показать")
+    btn.setCheckable(True)
+    btn.setToolTip("Показать введённые символы, чтобы проверить пароль")
+    btn.setMinimumWidth(96)
+
+    def toggle(on):
+        edit.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password)
+        btn.setText("Скрыть" if on else "Показать")
+
+    btn.toggled.connect(toggle)
+    h.addWidget(edit, 1)
+    h.addWidget(btn)
+    return box
 
 
 class _Busy:
@@ -107,8 +128,7 @@ class TelegramBindPanel(QFrame):
         chat = (emp["telegram_chat_id"] or "") if emp else ""
         waiting = bool(emp and emp["tg_code"]) and not chat
         if not self._token():
-            self.lbl_status.setText("Telegram не настроен: токен бота вводится в «Настройки → Telegram» "
-                                    "(или загружается из файла настроек администратора).")
+            self.lbl_status.setText("Telegram не настроен: токен бота вводится в «Настройки → Telegram».")
         elif chat:
             self.lbl_status.setText(f"✅ Подключён: <b>{html.escape(emp['tg_name'] or chat)}</b>")
         elif waiting:
@@ -257,15 +277,6 @@ class FirstRunWizard(QDialog):
             "и отправит письмо (и сообщение в Telegram) заранее. Настройка займёт пару минут: "
             "четыре коротких шага. Любой шаг можно пропустить и вернуться к нему позже в "
             "«Настройках»."))
-        v.addSpacing(8)
-        v.addWidget(_label("Если администратор дал вам <b>файл настроек</b>, загрузите его: адрес почтового "
-                           "сервера, получатели и Telegram заполнятся сами.", muted=True))
-        self.btn_load = QPushButton("Загрузить файл настроек…")
-        self.btn_load.clicked.connect(lambda *a: self._load_settings())
-        v.addWidget(self.btn_load, 0, Qt.AlignmentFlag.AlignLeft)
-        self.lbl_loaded = _label("")
-        self.lbl_loaded.setVisible(False)
-        v.addWidget(self.lbl_loaded)
         v.addStretch(1)
         return w
 
@@ -298,7 +309,7 @@ class FirstRunWizard(QDialog):
         self.ed_pass = QLineEdit()
         self.ed_pass.setEchoMode(QLineEdit.EchoMode.Password)
         self.ed_pass.setPlaceholderText("пароль приложения")
-        form.addRow("Пароль приложения:", self.ed_pass)
+        form.addRow("Пароль приложения:", password_field(self.ed_pass))
         v.addLayout(form)
         row = QHBoxLayout()
         self.btn_howto = QPushButton("Как получить пароль")
@@ -337,7 +348,7 @@ class FirstRunWizard(QDialog):
         form = QFormLayout()
         self.ed_token = QLineEdit()
         self.ed_token.setPlaceholderText("токен бота (выдаёт администратор)")
-        form.addRow("Токен бота:", self.ed_token)
+        form.addRow("Токен бота:", password_field(self.ed_token))
         v.addLayout(form)
         row = QHBoxLayout()
         self.btn_bot = QPushButton("Проверить бота")
@@ -371,8 +382,8 @@ class FirstRunWizard(QDialog):
         w, v = self._page("Всё готово")
         self.lbl_summary = _label("")
         v.addWidget(self.lbl_summary)
-        self.cb_big = QCheckBox("Крупный шрифт (удобнее читать; вступит в силу после перезапуска)")
-        self.cb_big.setChecked(bool(self.cfg.get("big_font")))
+        self.cb_big = QCheckBox("Увеличить текст и кнопки (удобнее читать; вступит в силу после перезапуска)")
+        self.cb_big.setChecked(str(self.cfg.get("ui_scale", "auto")) not in ("auto", "", "1.0") or bool(self.cfg.get("big_font")))
         v.addWidget(self.cb_big)
         v.addWidget(_label("Программа работает в фоне и сворачивается в значок у часов. Закрытие окна "
                            "крестиком не выключает её: так напоминания придут вовремя.", muted=True))
@@ -421,25 +432,17 @@ class FirstRunWizard(QDialog):
 
     def _finish(self):
         self.cfg["wizard_done"] = True
-        was = bool(self.cfg.get("big_font"))
-        self.cfg["big_font"] = self.cb_big.isChecked()
+        before = str(self.cfg.get("ui_scale", "auto"))
+        if self.cb_big.isChecked():
+            if before in ("auto", "", "1.0"):
+                self.cfg["ui_scale"] = "1.25"
+        elif before not in ("auto", "", "1.0"):
+            self.cfg["ui_scale"] = "auto"
+        self.cfg["big_font"] = False
         save_config(self.cfg)
-        if was != self.cfg["big_font"] and self.big_font_cb:
+        if before != str(self.cfg["ui_scale"]) and self.big_font_cb:
             self.big_font_cb()
         self.accept()
-
-    # -- шаг «Начало»
-    def _load_settings(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Файл настроек", "", "Файл настроек (*.json)")
-        if not path:
-            return
-        try:
-            applied = import_shared_settings(path, self.cfg)
-        except Exception as e:                                  # noqa: BLE001
-            _set_result(self.lbl_loaded, False, f"Не удалось прочитать файл: {e}")
-            return
-        save_config(self.cfg)
-        _set_result(self.lbl_loaded, True, f"✔ Настройки загружены ({len(applied)} параметров).")
 
     # -- шаг «О вас»
     def _leave_me(self) -> bool:

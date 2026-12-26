@@ -232,3 +232,27 @@ class UpdateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReleaseNotes(unittest.TestCase):
+    def test_clean_markdown_and_github_noise(self):
+        body = ("## Что нового\n\n- **Тёмная тема** в настройках\n* Исправлено [удаление](https://x.y/z) программы\n"
+                "1. Кнопка «Показать» у пароля\n\n## What's Changed\n* Fix bug by @user in https://github.com/a/b/pull/1\n"
+                "\n**Full Changelog**: https://github.com/a/b/compare/v1...v2\n")
+        items, more = upd.summarize_notes(body)
+        self.assertEqual(items, ["Тёмная тема в настройках", "Исправлено удаление программы",
+                                 "Кнопка «Показать» у пароля", "Fix bug"])
+        self.assertEqual(more, 0)
+
+    def test_limits(self):
+        body = "\n".join(f"- пункт номер {i}" for i in range(1, 12))
+        items, more = upd.summarize_notes(body, max_items=3)
+        self.assertEqual(len(items), 3)
+        self.assertEqual(more, 8)
+        items, _ = upd.summarize_notes("- " + "слово " * 60, max_len=40)
+        self.assertLessEqual(len(items[0]), 40)
+        self.assertTrue(items[0].endswith("\u2026"))
+
+    def test_empty(self):
+        self.assertEqual(upd.summarize_notes(""), ([], 0))
+        self.assertEqual(upd.summarize_notes("---\n\n##\n"), ([], 0))

@@ -88,7 +88,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction, QBrush, QColor, QFont, QIcon, QKeySequence, QLinearGradient, QPainter,
-    QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut
+    QFontMetrics, QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut
 )
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCalendarWidget, QCheckBox, QComboBox,
@@ -97,19 +97,17 @@ from PySide6.QtWidgets import (
     QMainWindow, QMenu, QMessageBox, QPushButton, QRadioButton, QSpinBox,
     QSystemTrayIcon, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
     QWidget, QButtonGroup, QGraphicsDropShadowEffect, QStyle, QStyledItemDelegate,
-    QStyleOptionViewItem, QProgressBar, QTextEdit, QScrollArea
+    QStyleOptionViewItem, QProgressBar, QTextEdit, QScrollArea, QSizePolicy
 )
 
-from ct_wizard import FirstRunWizard, TelegramBindPanel
+from ct_wizard import FirstRunWizard, TelegramBindPanel, password_field
 import ct_telegram as tg
 import ct_theme as theme
-
 
 def TC(key: str) -> QColor:
     """Цвет текущей темы как QColor."""
     v = theme.T(key)
     return QColor(*v) if isinstance(v, tuple) else QColor(v)
-
 
 def pill(st: str):
     """(фон, текст, точка) плашки статуса в текущей теме."""
@@ -117,126 +115,58 @@ def pill(st: str):
 
 UI_SCALE = 1.0      # 1.25 при включённом «крупном шрифте»; задаётся при запуске
 
-
 def S(n: float) -> int:
     """Размер в пикселях с учётом крупного шрифта."""
     return int(round(n * UI_SCALE))
 
-
 def ev_pos(e):
     """Координаты события мыши в окне: Qt 6 даёт position(), Qt 5 только localPos()."""
     return e.position() if hasattr(e, "position") else e.localPos()
-
 
 # Репозиторий GitHub с релизами для автообновления, формат "владелец/репозиторий".
 # Впишите его здесь перед сборкой, чтобы обновления работали у всех без настройки.
 # Редакция для Windows 7/8 берёт обновления из отдельного репозитория.
 ID_ROLE = Qt.ItemDataRole.UserRole + 1
 
-
 ACCENT = "#4C6FFF"
 STATUS_ROLE = Qt.ItemDataRole.UserRole + 5
 RATIO_ROLE = Qt.ItemDataRole.UserRole + 6
 # фон плашки, цвет текста, цвет точки
 
-
 # ---------------------------------------------------------------------------
 # Пути и конфигурация
 # ---------------------------------------------------------------------------
 
-
 os.makedirs(BACKUP_DIR, exist_ok=True)
-
 
 # ---------------------------------------------------------------------------
 # Даты, статусы, периоды
 # ---------------------------------------------------------------------------
 
-
 def qdate_to_date(qd: QDate) -> date:
     return date(qd.year(), qd.month(), qd.day())
 
-
 def date_to_qdate(d: date) -> QDate:
     return QDate(d.year, d.month, d.day)
-
 
 # ---------------------------------------------------------------------------
 # База данных
 # ---------------------------------------------------------------------------
 
-
 # ---------------------------------------------------------------------------
 # Почта
 # ---------------------------------------------------------------------------
-
 
 # ---------------------------------------------------------------------------
 # Ежедневная проверка
 # ---------------------------------------------------------------------------
 
-
 # ---------------------------------------------------------------------------
-# Системные уведомления Windows 10/11 (остаются в Центре уведомлений)
+# Системные уведомления: сообщения из значка в трее. В Windows 10/11 они показываются как обычные
+# уведомления и остаются в Центре уведомлений (Win+N). Отдельные скрипты для этого не нужны.
 # ---------------------------------------------------------------------------
 
-TOAST_AUMID = "TPES.CertTracker"
-
-TOAST_PS_SCRIPT = r"""
-$ErrorActionPreference = 'Stop'
-[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
-$json = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:CT_TOASTS))
-$items = @($json | ConvertFrom-Json)
-$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:CT_AUMID)
-foreach ($it in $items) {
-    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-    $xml.LoadXml($it.xml)
-    $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
-    $toast.Tag = [string]$it.tag
-    $toast.Group = 'CertTracker'
-    $notifier.Show($toast)
-    Start-Sleep -Milliseconds 250
-}
-"""
-
-
-def toast_icon_path() -> str:
-    path = os.path.join(data_dir(), "app_icon.png")
-    try:
-        if not os.path.exists(path):
-            make_icon().pixmap(128, 128).save(path, "PNG")
-    except Exception:
-        pass
-    return path
-
-
-def register_toast_app() -> None:
-    """Регистрирует имя и значок приложения для уведомлений Windows (HKCU, права админа не нужны)."""
-    if sys.platform != "win32" or winreg is None or not toasts_supported():
-        return
-    try:
-        key = winreg.CreateKey(winreg.HKEY_CURRENT_USER,
-                               r"Software\Classes\AppUserModelId\\" + TOAST_AUMID)
-        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_TITLE)
-        winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, toast_icon_path())
-        winreg.SetValueEx(key, "IconBackgroundColor", 0, winreg.REG_SZ, "FF4C6FFF")
-        winreg.CloseKey(key)
-    except Exception as e:
-        log_error(f"Регистрация уведомлений Windows: {e}")
-
-
-def build_toast_xml(title: str, text: str, icon_path: str = "") -> str:
-    esc = lambda v: html_lib.escape(str(v), quote=True)
-    image = ""
-    if icon_path and os.path.exists(icon_path):
-        image = f'<image placement="appLogoOverride" src="file:///{esc(icon_path.replace(chr(92), "/"))}"/>'
-    return (
-        '<toast duration="long"><visual><binding template="ToastGeneric">'
-        f"{image}<text>{esc(title)}</text><text>{esc(text)}</text>"
-        "</binding></visual><audio silent=\"true\"/></toast>"
-    )
-
+TOAST_AUMID = "TPES.CertTracker"      # ключ старых версий в реестре: удаляется при деинсталляции
 
 def toast_items_from_popup(popup_items, limit: int = 6):
     """По одному уведомлению на удостоверение (до limit штук), остальные — одной сводкой."""
@@ -264,7 +194,6 @@ def toast_items_from_popup(popup_items, limit: int = 6):
         })
     return toasts
 
-
 def play_alert_sound():
     try:
         if sys.platform == "win32":
@@ -285,11 +214,9 @@ def play_alert_sound():
     except Exception:
         pass
 
-
 # ---------------------------------------------------------------------------
 # Отчёты, экспорт, бэкапы
 # ---------------------------------------------------------------------------
-
 
 # ---------------------------------------------------------------------------
 # Контролируемая отправка писем (предупреждения, просрочка, автобэкап)
@@ -299,7 +226,6 @@ def play_alert_sound():
 # (каждые 30 минут, пока компьютер включён и есть интернет). Поэтому, если в нужный день
 # компьютер был выключен или без сети, письмо уйдёт при первой же возможности.
 # Каждая попытка записывается в журнал (Настройки → Данные → «Журнал отправки»).
-
 
 class CallWorker(QThread):
     """Выполняет функцию в фоновом потоке (сетевой запрос) и возвращает результат сигналом."""
@@ -314,7 +240,6 @@ class CallWorker(QThread):
             self.done.emit(self._fn(), None)
         except Exception as e:          # noqa: BLE001
             self.done.emit(None, e)
-
 
 class MailWorker(QThread):
     finished_jobs = Signal(list)
@@ -331,11 +256,9 @@ class MailWorker(QThread):
             res = [{"job": j, "status": "failed", "note": str(e), "refused": {}} for j in self._jobs]
         self.finished_jobs.emit(res)
 
-
 # ---------------------------------------------------------------------------
 # Массовый импорт удостоверений из Excel / CSV
 # ---------------------------------------------------------------------------
-
 
 class ImportDialog(QDialog):
     """Предпросмотр импорта: что будет добавлено, обновлено или пропущено."""
@@ -346,7 +269,7 @@ class ImportDialog(QDialog):
         super().__init__(parent)
         self.items = items
         self.setWindowTitle("Импорт удостоверений")
-        self.resize(980, 560)
+        self.resize(S(980), S(560))
         lay = QVBoxLayout(self)
         self.info = QLabel()
         self.info.setWordWrap(True)
@@ -361,7 +284,7 @@ class ImportDialog(QDialog):
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         hh.setStretchLastSection(True)
         for i, w in enumerate((110, 220, 260, 100, 110)):
-            self.table.setColumnWidth(i, w)
+            self.table.setColumnWidth(i, S(w))
         for row, it in enumerate(items):
             vals = [self.TEXT[it["status"]], it["emp"], it["cert"],
                     iso_to_display(it["start"]) if it["start"] else str(it["start_raw"] or ""),
@@ -409,7 +332,6 @@ class ImportDialog(QDialog):
         self.btn_ok.setText(f"Импортировать выбранное ({n})")
         self.btn_ok.setEnabled(n > 0)
 
-
 def import_action(parent, db: Database) -> bool:
     start_dir = os.path.join(os.path.expanduser("~"), "Desktop")
     path, _ = QFileDialog.getOpenFileName(
@@ -443,7 +365,6 @@ def import_action(parent, db: Database) -> bool:
         f"Новых сотрудников: {res['employees']}")
     return True
 
-
 def save_template_action(parent) -> bool:
     start_dir = os.path.join(os.path.expanduser("~"), "Desktop")
     if not os.path.isdir(start_dir):
@@ -465,11 +386,9 @@ def save_template_action(parent) -> bool:
         QMessageBox.critical(parent, APP_TITLE, f"Не удалось сохранить шаблон:\n{e}")
         return False
 
-
 # ---------------------------------------------------------------------------
 # Автообновление через GitHub Releases
 # ---------------------------------------------------------------------------
-
 
 class UpdateCheckWorker(QThread):
     result = Signal(object, str)   # (info | None, ошибка)
@@ -483,7 +402,6 @@ class UpdateCheckWorker(QThread):
             self.result.emit(fetch_latest_release(self.repo), "")
         except Exception as e:
             self.result.emit(None, str(e))
-
 
 class UpdateDownloadWorker(QThread):
     progress = Signal(int)
@@ -504,21 +422,29 @@ class UpdateDownloadWorker(QThread):
                 pass
             self.finished_ok.emit(False, str(e))
 
-
 class UpdateDialog(QDialog):
     def __init__(self, parent, info: dict):
         super().__init__(parent)
         self.info = info
         self.worker = None
         self.setWindowTitle("Обновление программы")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(S(520))
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel(f"<b>Доступна новая версия {html_lib.escape(info['version'])}</b> "
                              f"(у вас {APP_VERSION})."))
+        lay.addWidget(QLabel("<b>Что изменилось:</b>"))
         notes = QTextEdit()
         notes.setReadOnly(True)
-        notes.setPlainText(info.get("notes") or "Описание изменений не указано.")
-        notes.setMaximumHeight(160)
+        items, more = summarize_notes(info.get("notes") or "")
+        if items:
+            text = "\n".join("\u2022 " + it for it in items)
+            if more:
+                text += f"\n\u2026 и ещё {more}"
+        else:
+            text = "Описание изменений не указано."
+        notes.setPlainText(text)
+        notes.setMinimumHeight(S(110))
+        notes.setMaximumHeight(S(200))
         lay.addWidget(notes)
         self.bar = QProgressBar()
         self.bar.setVisible(False)
@@ -572,13 +498,11 @@ class UpdateDialog(QDialog):
         if hasattr(app, "quit_app"):
             app.quit_app()
 
-
 # ---------------------------------------------------------------------------
 # Автозапуск и удаление
 # ---------------------------------------------------------------------------
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-
 
 def _autostart_command() -> str:
     if getattr(sys, "frozen", False):
@@ -589,7 +513,6 @@ def _autostart_command() -> str:
         exe = pythonw
     script = os.path.abspath(__file__)
     return f'"{exe}" "{script}" --minimized'
-
 
 def set_autostart(enable: bool) -> bool:
     if sys.platform != "win32":
@@ -608,12 +531,10 @@ def set_autostart(enable: bool) -> bool:
     except OSError:
         return False
 
-
 START_FOLDER = "Учёт удостоверений"
 LNK_NAMES = ("Учёт удостоверений.lnk", "Учёт удостоверений.url")
 UNINSTALL_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CertTracker"
 INSTALL_MARKER = "install.marker"     # файл-метка: эту папку создал установщик, её можно удалять целиком
-
 
 def _shortcut_locations():
     """(список файлов-ярлыков, папка в меню «Пуск»)."""
@@ -630,7 +551,6 @@ def _shortcut_locations():
                          "Start Menu", "Programs")
     files = [os.path.join(desk, n) for n in LNK_NAMES] + [os.path.join(start, n) for n in LNK_NAMES]
     return files, os.path.join(start, START_FOLDER)
-
 
 def full_uninstall(keep_data: bool = False) -> bool:
     """Удаляет программу. keep_data=True оставляет базу, настройки и резервные копии."""
@@ -658,50 +578,38 @@ def full_uninstall(keep_data: bool = False) -> bool:
     app_dir = os.path.dirname(exe) if frozen else ""
     data = data_dir()
     temp = os.environ.get("TEMP", os.path.expanduser("~"))
-    ps1 = os.path.join(temp, f"CertTracker_uninstall_{datetime.now():%Y%m%d%H%M%S}.ps1")
+    stamp = f"{datetime.now():%Y%m%d%H%M%S}"
 
-    def q(path: str) -> str:
-        return "'" + path.replace("'", "''") + "'"
-
-    lines = [
-        "Start-Sleep -Seconds 3",
-        "Get-Process -Name CertTracker -ErrorAction SilentlyContinue | Stop-Process -Force",
-        "Start-Sleep -Seconds 1",
-        "function Remove-Tree($p) {",
-        "  for ($i = 0; $i -lt 20; $i++) {",
-        "    if (-not (Test-Path -LiteralPath $p)) { return }",
-        "    Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue",
-        "    if (-not (Test-Path -LiteralPath $p)) { return }",
-        "    Start-Sleep -Seconds 1",
-        "  }",
-        "}",
-    ]
+    remove, remove_if_empty = [], []
     if app_dir:
         if os.path.exists(os.path.join(app_dir, INSTALL_MARKER)):
-            lines.append(f"Remove-Tree {q(app_dir)}")             # папку создал установщик - удаляем целиком
+            remove.append(app_dir)                        # папку создал установщик - удаляем целиком
             parent = os.path.dirname(app_dir)
-            if os.path.basename(parent).lower() != "ai":
-                parent = ""
-            # пустую родительскую папку (например C:\\AI) убираем, чужое не трогаем
-            if parent:
-                lines.append(f"if ((Test-Path -LiteralPath {q(parent)}) -and "
-                             f"-not (Get-ChildItem -LiteralPath {q(parent)} -Force -ErrorAction SilentlyContinue)) "
-                             f"{{ Remove-Item -LiteralPath {q(parent)} -Force -ErrorAction SilentlyContinue }}")
+            if os.path.basename(parent).lower() == "ai":
+                remove_if_empty.append(parent)            # пустую C:\AI убираем, чужое не трогаем
         else:
             for name in ("CertTracker.exe", "CertTracker.exe.old", "CertTracker.exe.new"):
-                lines.append(f"Remove-Tree {q(os.path.join(app_dir, name))}")   # чужие файлы рядом не трогаем
+                remove.append(os.path.join(app_dir, name))   # чужие файлы рядом не трогаем
     if not keep_data:
-        lines.append(f"Remove-Tree {q(data)}")
-    lines.append("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue")
+        remove.append(data)
 
-    with open(ps1, "w", encoding="utf-8-sig") as f:
-        f.write("\r\n".join(lines) + "\r\n")
-    subprocess.Popen(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1],
-        creationflags=0x08000000 | 0x00000200, close_fds=True,
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    job = {"remove": remove, "remove_if_empty": remove_if_empty}
+    job_path = os.path.join(temp, f"CertTracker_cleanup_{stamp}.json")
+    if not frozen:                                        # запуск из исходников: exe нет, убираем данные сразу
+        with open(job_path, "w", encoding="utf-8") as f:
+            json.dump(job, f, ensure_ascii=False)
+        return run_cleanup(job_path, tries=1, first_wait=0)
+    # Работающий exe удалить нельзя: запускаем его временную копию, она дождётся выхода программы
+    # и уберёт файлы. Скрипты для этого не нужны.
+    helper = os.path.join(temp, f"CertTracker_cleanup_{stamp}.exe")
+    shutil.copy2(exe, helper)
+    job["self_exe"] = helper
+    with open(job_path, "w", encoding="utf-8") as f:
+        json.dump(job, f, ensure_ascii=False)
+    subprocess.Popen([helper, "--cleanup", job_path], creationflags=0x08000000 | 0x00000200,
+                     close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, cwd=temp)
     return True
-
 
 class UninstallDialog(QDialog):
     """Выбор: удалить только программу или всё вместе с базой."""
@@ -709,7 +617,7 @@ class UninstallDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Удаление программы")
-        self.setMinimumWidth(500)
+        self.setMinimumWidth(S(500))
         self.choice = None
         lay = QVBoxLayout(self)
         lay.setSpacing(12)
@@ -723,11 +631,11 @@ class UninstallDialog(QDialog):
         lay.addWidget(hint)
 
         b1 = QPushButton("Удалить только программу\nБаза, настройки и копии сохранятся, при установке вернутся")
-        b1.setMinimumHeight(64)
+        b1.setMinimumHeight(S(64))
         b1.clicked.connect(lambda *a: self._pick("program"))
         b2 = QPushButton("Удалить полностью\nВместе с базой, настройками и резервными копиями")
         b2.setObjectName("danger")
-        b2.setMinimumHeight(64)
+        b2.setMinimumHeight(S(64))
         b2.clicked.connect(lambda *a: self._pick("all"))
         cancel = QPushButton("Отмена")
         cancel.clicked.connect(self.reject)
@@ -738,7 +646,6 @@ class UninstallDialog(QDialog):
     def _pick(self, what: str):
         self.choice = what
         self.accept()
-
 
 def uninstall_flow(parent=None) -> bool:
     """Диалог выбора и запуск удаления. True, если удаление запущено (программу нужно закрыть)."""
@@ -771,7 +678,6 @@ def uninstall_flow(parent=None) -> bool:
             (f"База и настройки сохранены в папке:\n{data_dir()}" if keep
              else "Все данные удалены."))
     return ok
-
 
 # ---------------------------------------------------------------------------
 # Стиль
@@ -1047,6 +953,16 @@ QScrollBar::add-page, QScrollBar::sub-page {
 }
 """
 
+def scale_css(css: str, scale: float) -> str:
+    """Умножает все размеры в px (шрифты, отступы, радиусы, минимумы) на scale; линии 1px не трогает."""
+    if abs(scale - 1.0) <= 0.01:
+        return css
+
+    def px(m):
+        n = float(m.group(1))
+        return m.group(0) if n < 2 else f"{max(2, round(n * scale))}px"
+
+    return re.sub(r"(\d+(?:\.\d+)?)px", px, css)
 
 def build_style(scale: float = 1.0) -> str:
     """STYLE + путь к иконке-стрелке (рисуется один раз и кладётся в папку данных)."""
@@ -1065,10 +981,7 @@ def build_style(scale: float = 1.0) -> str:
     except Exception:
         pass
     css = (theme.dark_css(STYLE) if theme.is_dark() else STYLE).replace("@ARROW@", path.replace("\\", "/"))
-    if abs(scale - 1.0) > 0.01:
-        css = re.sub(r"font-size:\s*(\d+)px", lambda m: f"font-size: {max(9, round(int(m.group(1)) * scale))}px", css)
-    return css
-
+    return scale_css(css, scale)
 
 def make_icon() -> QIcon:
     pm = QPixmap(64, 64)
@@ -1094,11 +1007,9 @@ def make_icon() -> QIcon:
     p.end()
     return QIcon(pm)
 
-
 def resource_path(name: str) -> str:
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, name)
-
 
 def open_help() -> None:
     from PySide6.QtCore import QUrl
@@ -1108,7 +1019,6 @@ def open_help() -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
     else:
         QMessageBox.information(None, APP_TITLE, "Файл инструкции не найден.")
-
 
 # ---------------------------------------------------------------------------
 # Один экземпляр приложения
@@ -1145,7 +1055,6 @@ class SingleInstance:
     def acquired(self) -> bool:
         return self._ok
 
-
 def _global_excepthook(exc_type, exc_value, exc_tb):
     text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
     log_error("Необработанная ошибка:\n" + text)
@@ -1162,7 +1071,6 @@ def _global_excepthook(exc_type, exc_value, exc_tb):
         except Exception:
             pass
 
-
 # ---------------------------------------------------------------------------
 # Подтверждение опасных действий
 # ---------------------------------------------------------------------------
@@ -1173,7 +1081,7 @@ class ConfirmDialog(QDialog):
                  confirm_label: str = "Удалить", danger: bool = True):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(S(480))
 
         self.require_text = require_text
 
@@ -1236,7 +1144,6 @@ class ConfirmDialog(QDialog):
         dlg = ConfirmDialog(parent, title, text, details, require_text, confirm_label, danger)
         return dlg.exec() == QDialog.DialogCode.Accepted
 
-
 # ---------------------------------------------------------------------------
 # Интерактивные даты
 # ---------------------------------------------------------------------------
@@ -1245,7 +1152,6 @@ MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Ма
              "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"]
 MONTHS_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
 WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-
 
 def make_calendar_icon(color: str = "#4C6FFF", size: int = 20) -> QIcon:
     pm = QPixmap(size * 2, size * 2)
@@ -1269,7 +1175,6 @@ def make_calendar_icon(color: str = "#4C6FFF", size: int = 20) -> QIcon:
     pm.setDevicePixelRatio(2)
     return QIcon(pm)
 
-
 class CalendarGrid(QWidget):
     """Сетка календаря: дни / месяцы / годы, с анимацией перелистывания."""
     picked = Signal(QDate)
@@ -1290,6 +1195,7 @@ class CalendarGrid(QWidget):
         self._t = 1.0
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.CELL_W, self.CELL_H, self.HEAD_H = S(42), S(38), S(26)
         self.setFixedSize(self.CELL_W * 7, self.HEAD_H + self.CELL_H * 6)
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(220)
@@ -1561,7 +1467,6 @@ class CalendarGrid(QWidget):
                      off=(y < self.min_d.year() or y > self.max_d.year()),
                      is_today=(today.year() == y))
 
-
 class CalendarPopup(QFrame):
     """Всплывающий стеклянный календарь с анимацией."""
     dateSelected = Signal(QDate)
@@ -1596,7 +1501,7 @@ class CalendarPopup(QFrame):
         self.btn_title = QPushButton()
         for b in (self.btn_prev, self.btn_next):
             b.setObjectName("calNav")
-            b.setFixedSize(34, 34)
+            b.setFixedSize(S(34), S(34))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setAutoRepeat(False)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1690,7 +1595,6 @@ class CalendarPopup(QFrame):
         self._anim.valueChanged.connect(step)
         self._anim.start()
 
-
 class DateEdit(QWidget):
     dateChanged = Signal(QDate)
 
@@ -1712,7 +1616,7 @@ class DateEdit(QWidget):
         self.btn.setObjectName("dateBtn")
         self.btn.setIcon(make_calendar_icon())
         self.btn.setIconSize(QSize(20, 20))
-        self.btn.setFixedSize(42, 40)
+        self.btn.setFixedSize(S(42), S(40))
         self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn.setToolTip("Открыть календарь")
         self.btn.clicked.connect(self._open_calendar)
@@ -1735,7 +1639,6 @@ class DateEdit(QWidget):
     def setDate(self, d: QDate):
         self.edit.setDate(d)
 
-
 # ---------------------------------------------------------------------------
 # Диалоги
 # ---------------------------------------------------------------------------
@@ -1744,7 +1647,7 @@ class EmployeeDialog(QDialog):
     def __init__(self, parent=None, name="", email="", is_new=False, db=None, cfg=None, emp_id=None):
         super().__init__(parent)
         self.setWindowTitle("Сотрудник")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(S(520))
         self._is_new = is_new
 
         lay = QVBoxLayout(self)
@@ -1800,12 +1703,11 @@ class EmployeeDialog(QDialog):
     def use_as_sender(self) -> bool:
         return self.cb_use_as_sender.isChecked() and bool(self.ed_email.text().strip())
 
-
 class TemplateDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Новый шаблон")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(S(420))
 
         lay = QVBoxLayout(self)
         form = QFormLayout()
@@ -1839,7 +1741,6 @@ class TemplateDialog(QDialog):
     def values(self):
         return self.ed_name.text().strip(), int(self.cb_period.currentData() or 12)
 
-
 class CertDialog(QDialog):
     def __init__(self, parent=None, templates=None, notify_days=DEFAULT_NOTIFY_DAYS,
                  name="", start_iso="", end_iso="", period_months=0):
@@ -1849,7 +1750,7 @@ class CertDialog(QDialog):
         self._sync = False
 
         self.setWindowTitle("Удостоверение")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(S(560))
 
         lay = QVBoxLayout(self)
         form = QFormLayout()
@@ -2006,7 +1907,6 @@ class CertDialog(QDialog):
             period_text
         )
 
-
 class ReportDialog(QDialog):
     """Выбор: отчёт по всем сотрудникам или по одному."""
 
@@ -2016,7 +1916,7 @@ class ReportDialog(QDialog):
         self.cfg = cfg
 
         self.setWindowTitle("Отчёт на почту")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(S(520))
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 20, 22, 18)
@@ -2081,7 +1981,6 @@ class ReportDialog(QDialog):
             return None, to
         return [self.cb_emp.currentData()], to
 
-
 # ---------------------------------------------------------------------------
 # Действия
 # ---------------------------------------------------------------------------
@@ -2108,7 +2007,6 @@ def export_csv_action(parent, db: Database, cfg: dict) -> bool:
         log_error(f"Экспорт CSV: {e}")
         QMessageBox.critical(parent, APP_TITLE, f"Ошибка экспорта:\n{e}")
         return False
-
 
 def send_report_action(parent, db: Database, cfg: dict,
                        employee_ids=None, recipients=None) -> bool:
@@ -2142,7 +2040,6 @@ def send_report_action(parent, db: Database, cfg: dict,
         QMessageBox.critical(parent, APP_TITLE, f"Не удалось отправить отчёт:\n{explain_mail_error(e)}")
         return False
 
-
 def choose_and_send_report(parent, db: Database, cfg: dict) -> bool:
     preselect = None
     try:
@@ -2157,14 +2054,13 @@ def choose_and_send_report(parent, db: Database, cfg: dict) -> bool:
         return send_report_action(parent, db, cfg, employee_ids=employee_ids, recipients=recipients)
     return False
 
-
 class BackupMailDialog(QDialog):
     """Кому отправить бэкап: сотруднику из списка или на произвольный адрес."""
 
     def __init__(self, parent, db: Database, cfg: dict):
         super().__init__(parent)
         self.setWindowTitle("Бэкап на почту")
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(S(520))
         lay = QVBoxLayout(self)
 
         info = QLabel("Выберите, кому отправить резервную копию базы. "
@@ -2230,7 +2126,6 @@ class BackupMailDialog(QDialog):
             return list(self.cb_emp.currentData() or [])
         return split_emails(self.ed_other.text())
 
-
 class MailLogDialog(QDialog):
     """Журнал отправки писем: что и когда ушло, что не ушло и почему."""
 
@@ -2238,7 +2133,7 @@ class MailLogDialog(QDialog):
         super().__init__(parent)
         self.db, self.cfg = db, cfg
         self.setWindowTitle("Журнал отправки писем")
-        self.resize(980, 520)
+        self.resize(S(980), S(520))
         lay = QVBoxLayout(self)
 
         self.info = QLabel()
@@ -2255,7 +2150,7 @@ class MailLogDialog(QDialog):
         hh.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         hh.setStretchLastSection(True)
         for i, w in enumerate((160, 140, 190, 230, 140)):
-            self.table.setColumnWidth(i, w)
+            self.table.setColumnWidth(i, S(w))
         lay.addWidget(self.table, stretch=1)
 
         row = QHBoxLayout()
@@ -2312,7 +2207,6 @@ class MailLogDialog(QDialog):
                     it.setFont(f)
                 self.table.setItem(row, c, it)
 
-
 def backup_disk_action(parent, db: Database) -> bool:
     try:
         dest = make_backup(db)
@@ -2321,7 +2215,6 @@ def backup_disk_action(parent, db: Database) -> bool:
     except Exception as e:
         QMessageBox.critical(parent, APP_TITLE, f"Ошибка бэкапа:\n{e}")
         return False
-
 
 def backup_email_action(parent, db: Database, cfg: dict) -> bool:
     dlg = BackupMailDialog(parent, db, cfg)
@@ -2348,7 +2241,6 @@ def backup_email_action(parent, db: Database, cfg: dict) -> bool:
             pass
         QMessageBox.critical(parent, APP_TITLE, f"Не удалось отправить бэкап:\n{explain_mail_error(e)}")
         return False
-
 
 def restore_action(parent, db: Database) -> bool:
     src, _ = QFileDialog.getOpenFileName(
@@ -2385,7 +2277,6 @@ def restore_action(parent, db: Database) -> bool:
         QMessageBox.critical(parent, APP_TITLE, f"Ошибка восстановления:\n{e}")
         return False
 
-
 # ---------------------------------------------------------------------------
 # Настройки
 # ---------------------------------------------------------------------------
@@ -2398,7 +2289,7 @@ class SettingsDialog(QDialog):
         self.db = db
 
         self.setWindowTitle("Настройки")
-        self.setMinimumSize(700, 580)
+        self.setMinimumSize(S(700), S(580))
 
         lay = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -2458,57 +2349,28 @@ class SettingsDialog(QDialog):
         self.cmb_theme.setToolTip("«Как в Windows» следует настройке «Режим по умолчанию для приложений» "
                                   "в параметрах Windows 10/11 (определяется при запуске и при сохранении "
                                   "настроек).")
-        self.cb_big = QCheckBox("Крупный шрифт (вступит в силу после перезапуска программы)")
-        self.cb_big.setChecked(bool(self.cfg.get("big_font", False)))
-        self.cb_big.setToolTip("Увеличивает текст и строки таблицы примерно на 25%.")
-
-        btn_exp = QPushButton("Сохранить файл настроек для коллег…")
-        btn_exp.setToolTip("Сервер почты, получатели и токен Telegram одним файлом. Логин и пароль "
-                           "вашей почты в него не попадают.")
-        btn_exp.clicked.connect(lambda *a: self._export_shared())
-        btn_imp = QPushButton("Загрузить файл настроек…")
-        btn_imp.clicked.connect(lambda *a: self._import_shared())
-        row = QHBoxLayout()
-        row.addWidget(btn_exp)
-        row.addWidget(btn_imp)
-        row.addStretch(1)
+        self.cmb_scale = QComboBox()
+        for key, title in UI_SCALE_CHOICES:
+            self.cmb_scale.addItem(title, key)
+        cur = str(self.cfg.get("ui_scale", "auto") or "auto")
+        if cur == "auto" and self.cfg.get("big_font"):
+            cur = "1.25"
+        idx = self.cmb_scale.findData(cur)
+        if idx < 0:                                             # нестандартное значение из файла настроек
+            self.cmb_scale.addItem(f"{round(resolve_ui_scale(cur) * 100)}%", cur)
+            idx = self.cmb_scale.count() - 1
+        self.cmb_scale.setCurrentIndex(idx)
+        auto_now = round(getattr(cert_app(), "auto_scale", 1.0) * 100)
+        self.cmb_scale.setToolTip(
+            "Размер текста и кнопок. «Авто» подбирает масштаб по размеру и плотности экрана "
+            f"(сейчас {auto_now}%). Если мелко или крупно, выберите вручную. "
+            "Вступает в силу после перезапуска программы.")
 
         form.addRow("Предупреждать за:", self.sp_days)
         form.addRow("", self.cb_autostart)
         form.addRow("Тема оформления:", self.cmb_theme)
-        form.addRow("", self.cb_big)
-        form.addRow("", row)
+        form.addRow("Масштаб интерфейса:", self.cmb_scale)
         return w
-
-    def _export_shared(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Файл настроек", "CertTracker_settings.json",
-                                              "Файл настроек (*.json)")
-        if not path:
-            return
-        try:
-            export_shared_settings(self._current_cfg(), path)
-        except Exception as e:
-            QMessageBox.critical(self, APP_TITLE, f"Не удалось сохранить файл:\n{e}")
-            return
-        QMessageBox.information(self, APP_TITLE, "Файл сохранён. Отправьте его коллегам: при первом "
-                                "запуске они загрузят его в мастере настройки.\n\nВнимание: в файле есть "
-                                "токен Telegram-бота, не публикуйте его в открытом доступе.")
-
-    def _import_shared(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Файл настроек", "", "Файл настроек (*.json)")
-        if not path:
-            return
-        tmp = dict(self.cfg)
-        try:
-            applied = import_shared_settings(path, tmp)
-        except Exception as e:
-            QMessageBox.critical(self, APP_TITLE, f"Не удалось прочитать файл настроек:\n{e}")
-            return
-        self.cfg.update(tmp)
-        save_config(self.cfg)
-        QMessageBox.information(self, APP_TITLE, f"Настройки загружены ({len(applied)} параметров). "
-                                "Откройте окно настроек заново, чтобы увидеть изменения.")
-        self.reject()
 
     def _telegram_tab(self):
         w = QWidget()
@@ -2530,7 +2392,7 @@ class SettingsDialog(QDialog):
         self.ed_tg_token = QLineEdit(self.cfg.get("telegram_token", ""))
         self.ed_tg_token.setEchoMode(QLineEdit.EchoMode.Password)
         self.ed_tg_token.setPlaceholderText("токен бота от @BotFather")
-        form.addRow("Токен бота:", self.ed_tg_token)
+        form.addRow("Токен бота:", password_field(self.ed_tg_token))
         v.addLayout(form)
         row = QHBoxLayout()
         btn = QPushButton("Проверить бота")
@@ -2628,7 +2490,7 @@ class SettingsDialog(QDialog):
         form.addRow("", self.cb_ssl)
         form.addRow("E-mail отправителя:", self.ed_sender)
         form.addRow("", sender_hint)
-        form.addRow("Пароль приложения:", self.ed_pass)
+        form.addRow("Пароль приложения:", password_field(self.ed_pass))
         form.addRow("", self.lbl_pass_help)
         form.addRow("", self.btn_pass_howto)
         form.addRow("Руководители:", self.ed_report)
@@ -2798,7 +2660,8 @@ class SettingsDialog(QDialog):
             "auto_backup_employee_id": int(self.cb_auto_emp.currentData() or 0),
             "auto_backup_days": self.sp_backup_days.value(),
             "update_auto": self.cb_update.isChecked(),
-            "big_font": self.cb_big.isChecked(),
+            "ui_scale": self.cmb_scale.currentData(),
+            "big_font": False,
             "theme": self.cmb_theme.currentData() or "light",
             "telegram_token": self.ed_tg_token.text().strip(),
             "telegram_bot_username": (self.cfg.get("telegram_bot_username", "")
@@ -2816,13 +2679,13 @@ class SettingsDialog(QDialog):
         save_config(self.cfg)
 
     def accept(self):
-        big_before = bool(self.cfg.get("big_font", False))
+        big_before = str(self.cfg.get("ui_scale", "auto"))
         theme_before = self.cfg.get("theme", "light")
         self._apply()
         if theme_before != self.cfg.get("theme", "light"):
             cert_app().apply_theme()
-        if big_before != bool(self.cfg.get("big_font", False)):
-            QMessageBox.information(self, APP_TITLE, "Размер шрифта изменится после перезапуска программы "
+        if big_before != str(self.cfg.get("ui_scale", "auto")):
+            QMessageBox.information(self, APP_TITLE, "Масштаб интерфейса изменится после перезапуска программы "
                                     "(значок в трее → «Выход», затем запустите её снова).")
         if sys.platform == "win32" and not set_autostart(self.cb_autostart.isChecked()):
             QMessageBox.warning(self, APP_TITLE, "Не удалось изменить автозапуск (нет доступа к реестру).")
@@ -2922,7 +2785,6 @@ class SettingsDialog(QDialog):
             else:
                 app.quit()
 
-
 # ---------------------------------------------------------------------------
 # Таблица
 # ---------------------------------------------------------------------------
@@ -2960,7 +2822,6 @@ class SortItem(QTableWidgetItem):
 
         return self.text() > (other.text() if other is not None else "")
 
-
 # ---------------------------------------------------------------------------
 # Окно без системной рамки: скруглённые углы, тень, свои кнопки
 # ---------------------------------------------------------------------------
@@ -2992,13 +2853,12 @@ def make_win_icon(kind: str, color: str = "#2A3042", size: int = 12) -> QIcon:
     p.end()
     return QIcon(pm)
 
-
 class WinButton(QPushButton):
     def __init__(self, kind: str, parent=None):
         super().__init__(parent)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setIconSize(QSize(12, 12))
-        self.setFixedSize(42, 30)
+        self.setFixedSize(S(42), S(30))
         self.set_kind(kind)
 
     def set_kind(self, kind: str):
@@ -3020,7 +2880,6 @@ class WinButton(QPushButton):
     def leaveEvent(self, e):
         self.setIcon(self._icon)
         super().leaveEvent(e)
-
 
 class WindowFrame(QWidget):
     """Прозрачный контейнер: рисует тень и скруглённую панель, обрабатывает ресайз за края."""
@@ -3152,6 +3011,35 @@ class WindowFrame(QWidget):
         self.unsetCursor()
         super().leaveEvent(e)
 
+class ElidedLabel(QLabel):
+    """Подпись, которая при нехватке места обрезается многоточием, а не наезжает на соседние элементы."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self._full = text
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def setText(self, text):
+        self._full = text
+        self._elide()
+
+    def minimumSizeHint(self):
+        return QSize(0, super().minimumSizeHint().height())
+
+    def _elide(self):
+        w = max(0, self.width())
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, w) if w else self._full
+        QLabel.setText(self, shown)
+        self.setToolTip(self._full if shown != self._full else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._elide()
 
 class TitleBar(QWidget):
     """Шапка окна: логотип, название, выбор сотрудника, кнопка добавления, кнопки окна."""
@@ -3166,21 +3054,21 @@ class TitleBar(QWidget):
         lay.setSpacing(14)
 
         logo = QLabel()
-        logo.setPixmap(make_icon().pixmap(44, 44))
-        logo.setFixedSize(44, 44)
+        logo.setPixmap(make_icon().pixmap(S(44), S(44)))
+        logo.setFixedSize(S(44), S(44))
 
         text = QVBoxLayout()
         text.setSpacing(1)
-        title = QLabel(APP_TITLE)
+        title = ElidedLabel(APP_TITLE)
         title.setObjectName("appTitle")
-        company = QLabel(COMPANY_NAME)
+        title.setMinimumWidth(S(150))
+        company = ElidedLabel(COMPANY_NAME)
         company.setObjectName("caption")
         text.addWidget(title)
         text.addWidget(company)
 
         lay.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        lay.addLayout(text)
-        lay.addStretch(1)
+        lay.addLayout(text, 1)
 
         self.mid = QHBoxLayout()
         self.mid.setSpacing(10)
@@ -3223,7 +3111,6 @@ class TitleBar(QWidget):
             e.accept()
             return
         super().mouseDoubleClickEvent(e)
-
 
 class StatCard(QFrame):
     """Карточка со счётчиком: цветная полоска со свечением, анимация числа, клик = фильтр."""
@@ -3318,7 +3205,6 @@ class StatCard(QFrame):
         p.drawRoundedRect(QRectF(r.left() + 10, top, 3.5, bottom - top), 1.75, 1.75)
         p.end()
 
-
 class StatusDelegate(QStyledItemDelegate):
     """Статус в виде цветной «таблетки» с точкой."""
 
@@ -3340,21 +3226,20 @@ class StatusDelegate(QStyledItemDelegate):
         font.setBold(True)
         painter.setFont(font)
         text = STATUS_TEXT[st]
-        width = painter.fontMetrics().horizontalAdvance(text) + 38
-        height = 24.0
-        r = QRectF(option.rect.left() + 8, option.rect.center().y() - height / 2 + 0.5, width, height)
+        width = painter.fontMetrics().horizontalAdvance(text) + S(38)
+        height = float(S(24))
+        r = QRectF(option.rect.left() + S(8), option.rect.center().y() - height / 2 + 0.5, width, height)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(bg)
         painter.drawRoundedRect(r, height / 2, height / 2)
         painter.setBrush(dot)
-        painter.drawEllipse(QPointF(r.left() + 13, r.center().y()), 3.5, 3.5)
+        painter.drawEllipse(QPointF(r.left() + S(13), r.center().y()), S(3.5), S(3.5))
         painter.setPen(fg)
         painter.drawText(
-            QRectF(r.left() + 24, r.top(), width - 26, height),
+            QRectF(r.left() + S(24), r.top(), width - S(26), height),
             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text
         )
         painter.restore()
-
 
 class DaysDelegate(QStyledItemDelegate):
     """Оставшиеся дни: полоска остатка срока + число."""
@@ -3376,30 +3261,30 @@ class DaysDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        text_w = 64
+        text_w = max(S(64), QFontMetrics(option.font).horizontalAdvance(text) + S(10))
         rect = option.rect
-        track = QRectF(rect.left() + 8, rect.center().y() - 3, max(20, rect.width() - text_w - 20), 6)
+        th = S(6)
+        track = QRectF(rect.left() + S(8), rect.center().y() - th / 2, max(S(20), rect.width() - text_w - S(20)), th)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(TC("track"))
-        painter.drawRoundedRect(track, 3, 3)
+        painter.drawRoundedRect(track, th / 2, th / 2)
 
         fill = QRectF(track.left(), track.top(), track.width() * float(ratio), track.height())
         g = QLinearGradient(fill.topLeft(), fill.topRight())
         g.setColorAt(0, c1)
         g.setColorAt(1, c2)
         painter.setBrush(QBrush(g))
-        painter.drawRoundedRect(fill, 3, 3)
+        painter.drawRoundedRect(fill, th / 2, th / 2)
 
         font = QFont(option.font)
         font.setBold(st != "ok")
         painter.setFont(font)
         painter.setPen(QColor(pill(st)[1]) if st != "ok" else TC("text"))
         painter.drawText(
-            QRectF(track.right() + 8, rect.top(), text_w, rect.height()),
+            QRectF(track.right() + S(8), rect.top(), text_w, rect.height()),
             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text
         )
         painter.restore()
-
 
 class _StatusShim:
     """Мини-замена QStatusBar: строка статуса внутри скруглённого окна."""
@@ -3412,7 +3297,6 @@ class _StatusShim:
 
     def clearMessage(self):
         self.label.setText("")
-
 
 # ---------------------------------------------------------------------------
 # Главное окно
@@ -3435,14 +3319,15 @@ class MainWindow(QMainWindow):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         m = WindowFrame.MARGIN
-        self.setMinimumSize(1080 + 2 * m, 620 + 2 * m)
-        w0, h0 = 1180 + 2 * m, 740 + 2 * m
+        min_w, min_h = S(900) + 2 * m, S(560) + 2 * m
+        w0, h0 = S(1180) + 2 * m, S(740) + 2 * m
         try:
             avail = QApplication.primaryScreen().availableGeometry()
             w0, h0 = min(w0, avail.width()), min(h0, avail.height())
-            self.setMinimumSize(min(1080 + 2 * m, avail.width()), min(620 + 2 * m, avail.height()))
+            min_w, min_h = min(min_w, avail.width()), min(min_h, avail.height())
         except Exception:
             pass
+        self.setMinimumSize(min_w, min_h)
         self.resize(w0, h0)
 
         self.frame = WindowFrame(self)
@@ -3459,7 +3344,8 @@ class MainWindow(QMainWindow):
 
         # --- шапка: сотрудник + добавить удостоверение
         self.emp_combo = QComboBox()
-        self.emp_combo.setFixedWidth(200)
+        self.emp_combo.setMinimumWidth(S(130))
+        self.emp_combo.setMaximumWidth(S(210))
         self.emp_combo.setToolTip("Выберите сотрудника или «Все сотрудники».")
         self.emp_combo.currentIndexChanged.connect(lambda *a: self.refresh_table())
 
@@ -3485,13 +3371,13 @@ class MainWindow(QMainWindow):
         act_wizard.triggered.connect(lambda *a: cert_app().show_wizard())
         menu_emp.addAction(act_wizard)
         self.btn_emp_menu = QPushButton("Сотрудники")
-        self.btn_emp_menu.setMinimumWidth(130)
+        self.btn_emp_menu.setMinimumWidth(S(130))
         self.btn_emp_menu.setMenu(menu_emp)
         self.btn_emp_menu.setToolTip("Добавить, изменить или удалить сотрудника.")
 
         self.btn_add_cert = QPushButton("+ Удостоверение")
         self.btn_add_cert.setObjectName("primary")
-        self.btn_add_cert.setMinimumWidth(160)
+        self.btn_add_cert.setMinimumWidth(S(160))
         self.btn_add_cert.setToolTip("Добавить удостоверение выбранному сотруднику (Ctrl+N).")
         self.btn_add_cert.clicked.connect(lambda *a: self.add_cert())
         self.add_shadow = QGraphicsDropShadowEffect()
@@ -3560,8 +3446,9 @@ class MainWindow(QMainWindow):
             hh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
         hh.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
-        self.table.setColumnWidth(3, 200)
-        self.table.setColumnWidth(4, 150)
+        self.table.setColumnWidth(3, S(200))
+        self.table.setColumnWidth(4, S(150))
+        hh.setMinimumSectionSize(S(90))
         hh.setHighlightSections(False)
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.table.verticalHeader().setDefaultSectionSize(S(46))
@@ -4039,7 +3926,6 @@ class MainWindow(QMainWindow):
         else:
             event.accept()
 
-
 # ---------------------------------------------------------------------------
 # Приложение и трей
 # ---------------------------------------------------------------------------
@@ -4115,7 +4001,6 @@ class TrayIndicator(QObject):
         p.end()
         return pm
 
-
 def windows_version():
     """(major, build) для Windows, иначе (0, 0)."""
     try:
@@ -4123,12 +4008,6 @@ def windows_version():
         return v.major, v.build
     except AttributeError:
         return 0, 0
-
-
-def toasts_supported() -> bool:
-    """Уведомления в Центре уведомлений есть только в Windows 10 и новее."""
-    return windows_version()[0] >= 10
-
 
 def prepare_qt() -> None:
     """Настройки Qt до создания QApplication. В Qt 5 масштабирование под DPI надо включать вручную."""
@@ -4146,14 +4025,59 @@ def prepare_qt() -> None:
     except Exception:
         pass
 
+def fit_window(w) -> None:
+    """Окно не меньше своего sizeHint (иначе кнопки сжимаются) и не больше экрана."""
+    try:
+        scr = w.screen() if hasattr(w, "screen") and w.screen() else QApplication.primaryScreen()
+        avail = scr.availableGeometry()
+        hint = w.sizeHint()
+        max_w, max_h = int(avail.width() * 0.96), int(avail.height() * 0.96)
+        mn = w.minimumSize()
+        if mn.width() > max_w or mn.height() > max_h:          # минимум больше экрана: окно с прокруткой/сжатием
+            w.setMinimumSize(min(mn.width(), max_w), min(mn.height(), max_h))
+        nw = min(max(w.width(), hint.width()), max_w)
+        nh = min(max(w.height(), hint.height()), max_h)
+        if (nw, nh) != (w.width(), w.height()):
+            w.resize(nw, nh)
+        g = w.frameGeometry()
+        x = min(max(g.x(), avail.left()), max(avail.left(), avail.right() - g.width()))
+        y = min(max(g.y(), avail.top()), max(avail.top(), avail.bottom() - g.height()))
+        if (x, y) != (g.x(), g.y()):
+            w.move(x, y)
+    except Exception:                                           # noqa: BLE001
+        log_error("Подгонка окна:\n" + traceback.format_exc())
+
+class DialogFit(QObject):
+    """Следит за всеми диалогами: при показе и при смене содержимого подгоняет размер."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pending = set()
+
+    def eventFilter(self, obj, ev):
+        try:
+            t = ev.type()
+            if (t in (QEvent.Type.Show, QEvent.Type.LayoutRequest) and isinstance(obj, QDialog)
+                    and obj.isWindow() and id(obj) not in self._pending):
+                self._pending.add(id(obj))
+                QTimer.singleShot(0, lambda o=obj: self._fit(o))
+        except Exception:                                       # noqa: BLE001
+            pass
+        return False
+
+    def _fit(self, obj):
+        self._pending.discard(id(obj))
+        try:
+            if obj.isVisible():
+                fit_window(obj)
+        except RuntimeError:                                    # окно уже удалено
+            pass
 
 CERT_APP = None
-
 
 def cert_app():
     """Контроллер программы (CertApp), а если его нет, обычный QApplication."""
     return CERT_APP or QApplication.instance()
-
 
 class CertApp(QObject):
     """Главный объект программы: окно, трей, таймеры, письма, обновления.
@@ -4175,22 +4099,32 @@ class CertApp(QObject):
 
         self.cfg = load_config()
         global UI_SCALE
-        if self.cfg.get("big_font"):
-            UI_SCALE = 1.25
+        self.auto_scale = 1.0
+        try:
+            scr = self.qapp.primaryScreen()
+            dpr = float(scr.devicePixelRatio())
+            self.auto_scale = auto_ui_scale(scr.geometry().width() * dpr, float(scr.physicalSize().width()), dpr)
+        except Exception:                                       # noqa: BLE001
+            log_error("Определение масштаба экрана:\n" + traceback.format_exc())
+        setting = str(self.cfg.get("ui_scale", "auto") or "auto")
+        if setting == "auto" and self.cfg.get("big_font"):      # старая настройка «Крупный шрифт»
+            setting = "1.25"
+        UI_SCALE = resolve_ui_scale(setting, self.auto_scale)
+        if abs(UI_SCALE - 1.0) > 0.01:
             f = QFont(self.qapp.font())
             if f.pointSizeF() > 0:
                 f.setPointSizeF(f.pointSizeF() * UI_SCALE)
                 self.qapp.setFont(f)
+        self._dialog_fit = DialogFit(self)
+        self.qapp.installEventFilter(self._dialog_fit)
         theme.set_theme(theme.resolve(self.cfg.get("theme", "light")))
         self.setStyleSheet(build_style(UI_SCALE))
         self.db = Database()
-        self._toast_procs = []
         self._mail_worker = None
         self.update_info = None
         self._upd_worker = None
         self._upd_parent = None
         self._fail_notified = set()
-        register_toast_app()
         self.window = MainWindow(self.db, self.cfg)
 
         self.tray = QSystemTrayIcon(make_icon(), self)
@@ -4355,68 +4289,22 @@ class CertApp(QObject):
 
     def notify_system(self, toasts, fallback):
         """
-        Уведомления Windows 10/11: показываются и остаются в Центре уведомлений.
-        Если это не Windows или показать не удалось — вызывается fallback (всплывашка из трея).
+        Показывает уведомления о сроках. В Windows 10/11 каждое сообщение из трея остаётся в Центре
+        уведомлений: по одному на удостоверение (с паузой, чтобы Windows не сливала их в одно),
+        остальные сводкой. Если трей недоступен или это не Windows, показывается общая всплывашка.
         """
-        if (sys.platform == "win32" and toasts and toasts_supported()
-                and self.cfg.get("windows_toasts", True)):
+        if sys.platform == "win32" and toasts and getattr(self, "tray", None) and self.tray.isVisible():
             try:
-                if self._send_windows_toasts(toasts, fallback):
-                    return
+                for i, t in enumerate(toasts[:7]):
+                    expired = str(t.get("title", "")).startswith("Просрочено")
+                    icon = (QSystemTrayIcon.MessageIcon.Critical if expired
+                            else QSystemTrayIcon.MessageIcon.Warning)
+                    QTimer.singleShot(i * 2500, lambda t=t, icon=icon: self.notify_tray(
+                        t["title"], t["text"], icon, 12000))
+                return
             except Exception:
                 log_error("Ошибка уведомления Windows:\n" + traceback.format_exc())
         fallback()
-
-    def _send_windows_toasts(self, toasts, fallback, program: str = "powershell.exe") -> bool:
-        icon = toast_icon_path()
-        payload = [
-            {"tag": t["tag"], "xml": build_toast_xml(t["title"], t["text"], icon)}
-            for t in toasts
-        ]
-        env = QProcessEnvironment.systemEnvironment()
-        env.insert("CT_TOASTS", base64.b64encode(
-            json.dumps(payload, ensure_ascii=False).encode("utf-8")).decode("ascii"))
-        env.insert("CT_AUMID", TOAST_AUMID)
-
-        script_path = os.path.join(data_dir(), "toast.ps1")
-        with open(script_path, "w", encoding="utf-8") as f:
-            f.write(TOAST_PS_SCRIPT)
-        args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_path]
-
-        proc = QProcess(self)
-        proc.setProcessEnvironment(env)
-        try:  # без мелькающего чёрного окна PowerShell
-            def _no_window(a):
-                a.flags |= 0x08000000  # CREATE_NO_WINDOW
-            proc.setCreateProcessArgumentsModifier(_no_window)
-        except Exception:
-            pass
-        state = {"handled": False}
-
-        def fail(reason: str):
-            if state["handled"]:
-                return
-            state["handled"] = True
-            log_error(f"Уведомление Windows не показано: {reason}")
-            fallback()
-
-        def finished(code, status):
-            err = bytes(proc.readAllStandardError()).decode("utf-8", "ignore").strip()
-            if proc in self._toast_procs:
-                self._toast_procs.remove(proc)
-            proc.deleteLater()
-            if code != 0 or status != QProcess.ExitStatus.NormalExit:
-                fail(f"код {code}: {err[:300]}")
-            else:
-                state["handled"] = True
-
-        proc.finished.connect(finished)
-        proc.errorOccurred.connect(
-            lambda e: fail("не удалось запустить PowerShell") if e == QProcess.ProcessError.FailedToStart else None
-        )
-        self._toast_procs.append(proc)
-        proc.start(program, args)
-        return True
 
     def quit_app(self):
         self.window._tray_hint_allowed = False
@@ -4492,7 +4380,13 @@ class CertApp(QObject):
         elif self.cfg.get("update_notified") != info["version"]:
             self.cfg["update_notified"] = info["version"]
             save_config(self.cfg)
-            text = f"Доступна версия {info['version']}. Откройте меню значка в трее и выберите «Обновить»."
+            items, more = summarize_notes(info.get("notes") or "", max_items=3, max_len=70)
+            what = ("Что нового: " + "; ".join(items) + (f" и ещё {more}" if more else "") + ". ") if items else ""
+            head, tail = f"Доступна версия {info['version']}. ", "Откройте меню значка в трее и выберите «Обновить»."
+            room = max(0, 240 - len(head) - len(tail))     # в уведомлении Windows помещается ~250 символов
+            if len(what) > room:
+                what = what[:max(0, room - 2)].rstrip(" ;,.") + "… " if room > 20 else ""
+            text = head + what + tail
             self.notify_system([{"tag": "update", "title": "Доступно обновление", "text": text}],
                                lambda: self.notify_tray("Доступно обновление", text,
                                                         QSystemTrayIcon.MessageIcon.Information, 12000))
@@ -4640,7 +4534,6 @@ class CertApp(QObject):
         except Exception:
             log_error("run_daily_check:\n" + traceback.format_exc())
 
-
 def run_selftest() -> int:
     """Проверка собранного exe: запускается из build.bat. Ничего не пишет в рабочие данные."""
     out = os.environ.get("CERTTRACKER_SELFTEST_OUT") or os.path.join(data_dir(), "selftest.txt")
@@ -4666,12 +4559,18 @@ def run_selftest() -> int:
         pass
     return code
 
-
 def main() -> int:
     sys.excepthook = _global_excepthook
 
     if "--selftest" in sys.argv:
         return run_selftest()
+
+    if "--cleanup" in sys.argv:         # временная копия exe при удалении программы: без окон
+        try:
+            run_cleanup(sys.argv[sys.argv.index("--cleanup") + 1])
+        except Exception:
+            log_error("Очистка при удалении:\n" + traceback.format_exc())
+        return 0
 
     if "--uninstall" in sys.argv:       # ярлык «Удалить программу» в меню «Пуск»
         prepare_qt()
@@ -4716,7 +4615,6 @@ def main() -> int:
             QSystemTrayIcon.MessageIcon.Information, 8000))
 
     return app.exec()
-
 
 if __name__ == "__main__":
     sys.exit(main())

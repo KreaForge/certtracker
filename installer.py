@@ -190,17 +190,62 @@ def _run_hidden(cmd: list, env: dict = None, timeout: int = 60) -> int:
         return 1
 
 
-_LNK_PS = r"""$ErrorActionPreference = 'Stop'
-$dir = $env:CT_DIR
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dir $env:CT_NAME))
-$s.TargetPath = $env:CT_TARGET
-$s.Arguments = $env:CT_ARGS
-$s.WorkingDirectory = $env:CT_WORK
-$s.IconLocation = $env:CT_TARGET + ',0'
-$s.Description = $env:CT_DESC
-$s.Save()
-"""
+def _create_lnk_com(lnk: str, target: str, args: str, workdir: str, desc: str) -> str:
+    """Создаёт ярлык .lnk системным COM-интерфейсом IShellLink (без скриптов).
+    Возвращает пустую строку при успехе или текст ошибки."""
+    import ctypes
+    from ctypes import POINTER, byref, c_int, c_long, c_ulong, c_ushort, c_ubyte, c_void_p, c_wchar_p
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", c_ulong), ("b", c_ushort), ("c", c_ushort), ("d", c_ubyte * 8)]
+
+    ole32 = ctypes.windll.ole32
+
+    def guid(text: str) -> "GUID":
+        g = GUID()
+        if ole32.CLSIDFromString(c_wchar_p(text), byref(g)) != 0:
+            raise OSError("CLSIDFromString " + text)
+        return g
+
+    def method(obj, index, *argtypes):
+        vtbl = ctypes.cast(ctypes.cast(obj, POINTER(c_void_p))[0], POINTER(c_void_p))
+        return ctypes.WINFUNCTYPE(c_long, c_void_p, *argtypes)(vtbl[index])
+
+    hr_init = ole32.CoInitializeEx(None, 2)           # COINIT_APARTMENTTHREADED
+    link = c_void_p()
+    persist = c_void_p()
+    try:
+        hr = ole32.CoCreateInstance(byref(guid("{00021401-0000-0000-C000-000000000046}")), None, 1,
+                                    byref(guid("{000214F9-0000-0000-C000-000000000046}")), byref(link))
+        if hr != 0 or not link.value:
+            return f"CoCreateInstance: 0x{hr & 0xFFFFFFFF:08X}"
+        for index, value in ((20, target), (11, args), (9, workdir), (7, desc)):   # SetPath, SetArguments, ...
+            if value or index == 20:
+                hr = method(link, index, c_wchar_p)(link, value)
+                if hr != 0:
+                    return f"IShellLink[{index}]: 0x{hr & 0xFFFFFFFF:08X}"
+        hr = method(link, 17, c_wchar_p, c_int)(link, target, 0)                    # SetIconLocation
+        if hr != 0:
+            return f"SetIconLocation: 0x{hr & 0xFFFFFFFF:08X}"
+        hr = method(link, 0, POINTER(GUID), POINTER(c_void_p))(
+            link, byref(guid("{0000010B-0000-0000-C000-000000000046}")), byref(persist))
+        if hr != 0 or not persist.value:
+            return f"QueryInterface(IPersistFile): 0x{hr & 0xFFFFFFFF:08X}"
+        hr = method(persist, 6, c_wchar_p, c_int)(persist, lnk, 1)                  # Save
+        if hr != 0:
+            return f"IPersistFile.Save: 0x{hr & 0xFFFFFFFF:08X}"
+        return ""
+    except Exception as e:                                      # noqa: BLE001
+        return f"{type(e).__name__}: {e}"
+    finally:
+        for p in (persist, link):
+            if p.value:
+                try:
+                    method(p, 2)(p)                              # Release
+                except Exception:                                # noqa: BLE001
+                    pass
+        if hr_init in (0, 1):
+            ole32.CoUninitialize()
 
 
 def special_folder(csidl: int, fallback: str) -> str:
@@ -240,33 +285,14 @@ def make_shortcut(kind: str, target: str, name: str = LNK_NAME, args: str = "",
     except OSError as e:
         log(f"ярлык {name}: не создать папку {folder}: {e}")
     lnk = os.path.join(folder, name)
-    ps = os.path.join(tempfile.gettempdir(), "CertTrackerSetup_lnk.ps1")
-    rc, err = 1, ""
-    try:
-        with open(ps, "w", encoding="utf-8-sig") as f:
-            f.write(_LNK_PS)
-        env = os.environ.copy()
-        env.update(CT_DIR=folder, CT_NAME=name, CT_TARGET=target, CT_ARGS=args,
-                   CT_WORK=os.path.dirname(target), CT_DESC=desc)
-        try:
-            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                                "-File", ps], env=env, timeout=60, capture_output=True,
-                               creationflags=CREATE_NO_WINDOW)
-            rc = r.returncode
-            err = (r.stderr or b"").decode("utf-8", "replace").strip()[:400]
-        except Exception as e:                                  # noqa: BLE001
-            err = str(e)
-    finally:
-        try:
-            os.remove(ps)
-        except OSError:
-            pass
+    err = _create_lnk_com(lnk, target, args, os.path.dirname(target), desc)
+    rc = 0 if not err else 1
     ok = rc == 0 and os.path.exists(lnk)
     log(f"ярлык {kind} '{name}' -> {lnk}: rc={rc}, файл={'есть' if os.path.exists(lnk) else 'НЕТ'}"
         + (f", ошибка: {err}" if err else ""))
     if ok:
         return True
-    if kind == "desktop" and not args:   # запасной вариант без PowerShell
+    if not args:                         # запасной вариант: файл-ссылка .url (без аргументов)
         try:
             url = os.path.join(folder, name.replace(".lnk", ".url"))
             with open(url, "w", encoding="utf-8") as f:
