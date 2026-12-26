@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Инструкция — Учёт служебных удостоверений</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Inter', 'Roboto', sans-serif;
+            background: #F6F7FB;
+            color: #20242E;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* Шапка */
+        .header {
+            background: linear-gradient(135deg, #4C6FFF 0%, #3F60EE 100%);
+            color: white;
+            padding: 40px;
+            border-radius: 16px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 20px rgba(76, 111, 255, 0.2);
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 16px;
+            opacity: 0.95;
+        }
+
+        .header-info {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        /* Навигация */
+        .nav {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            position: sticky;
+            top: 20px;
+            z-index: 100;
+        }
+
+        .nav h3 {
+            margin-bottom: 15px;
+            color: #5A6072;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .nav-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+        }
+
+        .nav-item {
+            padding: 12px 16px;
+            background: #F6F7FB;
+            border-radius: 8px;
+            text-decoration: none;
+            color: #20242E;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nav-item:hover {
+            background: #E9EEFF;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 111, 255, 0.15);
+        }
+
+        .nav-item::before {
+            content: "→";
+            color: #4C6FFF;
+            font-weight: bold;
+        }
+
+        /* Секции */
+        .section {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 25px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .section h2 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #20242E;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .section h2::before {
+            content: "";
+            width: 4px;
+            height: 28px;
+            background: #4C6FFF;
+            border-radius: 2px;
+        }
+
+        .section h3 {
+            font-size: 18px;
+            margin: 25px 0 15px;
+            color: #333A4A;
+        }
+
+        .section p {
+            margin-bottom: 15px;
+            color: #5A6072;
+        }
+
+        /* Аккордеон */
+        .accordion {
+            margin: 15px 0;
+        }
+
+        .accordion-item {
+            border: 1px solid #E4E7EF;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+
+        .accordion-header {
+            padding: 16px 20px;
+            background: #F6F7FB;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .accordion-header:hover {
+            background: #E9EEFF;
+        }
+
+        .accordion-header::after {
+            content: "▼";
+            color: #4C6FFF;
+            transition: transform 0.3s;
+        }
+
+        .accordion-item.active .accordion-header::after {
+            transform: rotate(180deg);
+        }
+
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+        .accordion-item.active .accordion-content {
+            max-height: 2000px;
+        }
+
+        .accordion-body {
+            padding: 20px;
+        }
+
+        /* Табы */
+        .tabs {
+            margin: 20px 0;
+        }
+
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #E4E7EF;
+        }
+
+        .tab-button {
+            padding: 12px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: #5A6072;
+            position: relative;
+            transition: color 0.2s;
+        }
+
+        .tab-button.active {
+            color: #4C6FFF;
+        }
+
+        .tab-button.active::after {
+            content: "";
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: #4C6FFF;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 20px;
+            background: #F6F7FB;
+            border-radius: 8px;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Шаги */
+        .steps {
+            counter-reset: step-counter;
+        }
+
+        .step {
+            position: relative;
+            padding-left: 60px;
+            margin-bottom: 25px;
+        }
+
+        .step::before {
+            counter-increment: step-counter;
+            content: counter(step-counter);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 40px;
+            height: 40px;
+            background: #4C6FFF;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .step h4 {
+            margin-bottom: 8px;
+            color: #20242E;
+        }
+
+        .step p {
+            color: #5A6072;
+        }
+
+        /* Таблицы */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        th {
+            background: #F0F2F8;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #5A6072;
+        }
+
+        td {
+            padding: 12px;
+            border-top: 1px solid #E4E7EF;
+        }
+
+        /* Блоки с информацией */
+        .info-box {
+            background: #E9EEFF;
+            border-left: 4px solid #4C6FFF;
+            padding: 15px 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+
+        .warning-box {
+            background: #FFF4E2;
+            border-left: 4px solid #FF9800;
+            padding: 15px 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+
+        .success-box {
+            background: #E8F5E9;
+            border-left: 4px solid #4CAF50;
+            padding: 15px 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+
+        /* Кнопки */
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            background: #4C6FFF;
+            color: white;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: all 0.2s;
+            margin: 5px;
+        }
+
+        .btn:hover {
+            background: #3F60EE;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 111, 255, 0.3);
+        }
+
+        /* Код */
+        code {
+            background: #F0F2F8;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            color: #4C6FFF;
+        }
+
+        pre {
+            background: #20242E;
+            color: #F6F7FB;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 15px 0;
+        }
+
+        pre code {
+            background: none;
+            color: inherit;
+        }
+
+        /* FAQ */
+        .faq-item {
+            margin-bottom: 15px;
+        }
+
+        .faq-question {
+            font-weight: 600;
+            color: #20242E;
+            margin-bottom: 8px;
+        }
+
+        .faq-answer {
+            color: #5A6072;
+            padding-left: 20px;
+        }
+
+        /* Футер */
+        .footer {
+            text-align: center;
+            padding: 30px;
+            color: #5A6072;
+            font-size: 14px;
+        }
+
+        /* Адаптивность */
+        @media (max-width: 768px) {
+            .header {
+                padding: 25px;
+            }
+
+            .header h1 {
+                font-size: 24px;
+            }
+
+            .section {
+                padding: 20px;
+            }
+
+            .nav-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .step {
+                padding-left: 50px;
+            }
+        }
+
+        /* Анимации */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .section {
+            animation: fadeIn 0.5s ease-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Шапка -->
+        <div class="header">
+            <h1>📘 Учёт служебных удостоверений</h1>
+            <p>Полная инструкция по использованию приложения</p>
+            <div class="header-info">
+                <strong>ООО «ТПЕС - Сервис»</strong><br>
+                Разработчик: Ведущий инженер Клишин В.В.<br>
+                Дата создания: 26.06.2026
+            </div>
+        </div>
+
+        <!-- Навигация -->
+        <div class="nav">
+            <h3>📑 Быстрая навигация</h3>
+            <div class="nav-grid">
+                <a href="#quickstart" class="nav-item">Быстрый старт</a>
+                <a href="#email-setup" class="nav-item">Настройка почты</a>
+                <a href="#window" class="nav-item">Главное окно</a>
+                <a href="#employees" class="nav-item">Сотрудники</a>
+                <a href="#certificates" class="nav-item">Удостоверения</a>
+                <a href="#notifications" class="nav-item">Уведомления</a>
+                <a href="#reports" class="nav-item">Отчёты и бэкапы</a>
+                <a href="#faq" class="nav-item">Частые вопросы</a>
+                <a href="#import" class="nav-item">Массовый импорт</a>
+                <a href="#setup" class="nav-item">Установка на ПК</a>
+                <a href="#updates" class="nav-item">Автообновление</a>
+                <a href="#tray" class="nav-item">Иконка в трее</a>
+                <a href="#wizard" class="nav-item">Мастер первого запуска</a>
+                <a href="#telegram" class="nav-item">Telegram</a>
+                <a href="#build" class="nav-item">Сборка exe</a>
+                <a href="#troubleshooting" class="nav-item">Решение проблем</a>
+            </div>
+        </div>
+
+        <!-- Введение -->
+        <div class="section">
+            <h2>👋 Добро пожаловать!</h2>
+            <p>Это приложение поможет вам вести учёт служебных удостоверений сотрудников и автоматически напоминать о необходимости их продления.</p>
+            
+            <div class="info-box">
+                <strong>Что делает программа:</strong>
+                <ul style="margin-top: 10px; padding-left: 20px;">
+                    <li>Хранит информацию о сотрудниках и их удостоверениях</li>
+                    <li>Автоматически проверяет сроки действия каждый день</li>
+                    <li>Показывает всплывающие уведомления на экране</li>
+                    <li>Отправляет письма сотрудникам о приближающемся окончании срока</li>
+                    <li>Выделяет цветом удостоверения, которые скоро истекают или просрочены</li>
+                    <li>Позволяет создавать отчёты и резервные копии</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Быстрый старт -->
+        <div class="section" id="quickstart">
+            <h2>🚀 Быстрый старт</h2>
+            <p>Следуйте этим шагам для первого запуска программы:</p>
+
+            <div class="steps">
+                <div class="step">
+                    <h4>Запустите программу</h4>
+                    <p>Дважды щёлкните по файлу <code>CertTracker.exe</code> (или <code>запуск.bat</code>, если программа не собрана в EXE).</p>
+                </div>
+
+                <div class="step">
+                    <h4>Программа появится в трее</h4>
+                    <p>После запуска программа свернётся в системный трей (область рядом с часами в правом нижнем углу экрана). Найдите синюю иконку с белым удостоверением.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Откройте главное окно</h4>
+                    <p>Дважды щёлкните по иконке в трее или нажмите правой кнопкой мыши → «Открыть».</p>
+                </div>
+
+                <div class="step">
+                    <h4>Настройте почту (обязательно!)</h4>
+                    <p>Нажмите кнопку <strong>«Настройки»</strong> в нижней части окна → вкладка <strong>«Почта»</strong>. Введите данные вашего почтового сервера (см. раздел <a href="#email-setup">Настройка почты</a>).</p>
+                </div>
+
+                <div class="step">
+                    <h4>Добавьте первого сотрудника</h4>
+                    <p>Нажмите <strong>«Сотрудники»</strong> в шапке окна → <strong>«Добавить сотрудника»</strong>. Введите ФИО и e-mail сотрудника.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Добавьте удостоверения</h4>
+                    <p>Нажмите <strong>«+ Добавить удостоверение»</strong>. Выберите шаблон из списка или введите название вручную, укажите даты.</p>
+                </div>
+            </div>
+
+            <div class="success-box">
+                <strong>✅ Готово!</strong> Теперь программа будет автоматически следить за сроками и напоминать о необходимости продления.
+            </div>
+        </div>
+
+        <!-- Настройка почты -->
+        <div class="section" id="email-setup">
+            <h2>📧 Настройка почты</h2>
+            <p>Для отправки уведомлений сотрудникам необходимо настроить SMTP-сервер. Это делается один раз.</p>
+
+            <div class="steps">
+                <div class="step">
+                    <h4>Откройте настройки почты</h4>
+                    <p>Нажмите <strong>«Настройки»</strong> → вкладка <strong>«Почта»</strong>.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Выберите ваш почтовый сервис</h4>
+                    <p>Используйте данные из таблицы ниже в зависимости от вашей почты:</p>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <div class="tab-buttons">
+                    <button class="tab-button active" onclick="openTab(event, 'yandex')">Яндекс</button>
+                    <button class="tab-button" onclick="openTab(event, 'mailru')">Mail.ru</button>
+                    <button class="tab-button" onclick="openTab(event, 'gmail')">Gmail</button>
+                    <button class="tab-button" onclick="openTab(event, 'corporate')">Корпоративная</button>
+                </div>
+
+                <div id="yandex" class="tab-content active">
+                    <h3>Яндекс.Почта</h3>
+                    <table>
+                        <tr><th>Параметр</th><th>Значение</th></tr>
+                        <tr><td>SMTP-сервер</td><td><code>smtp.yandex.ru</code></td></tr>
+                        <tr><td>Порт</td><td><code>465</code></td></tr>
+                        <tr><td>SSL</td><td>✅ Включить</td></tr>
+                        <tr><td>Логин</td><td>Ваш e-mail (например, <code>ivanov@yandex.ru</code>)</td></tr>
+                        <tr><td>Пароль</td><td><strong>Пароль приложения</strong> (не обычный пароль!)</td></tr>
+                    </table>
+                    <div class="warning-box">
+                        <strong>⚠️ Важно:</strong> Для Яндекс.Почты нужно создать <strong>пароль приложения</strong>. Зайдите в настройки Яндекса → Безопасность → Пароли приложений → Создать новый пароль. Используйте его вместо обычного пароля.
+                    </div>
+                </div>
+
+                <div id="mailru" class="tab-content">
+                    <h3>Mail.ru</h3>
+                    <table>
+                        <tr><th>Параметр</th><th>Значение</th></tr>
+                        <tr><td>SMTP-сервер</td><td><code>smtp.mail.ru</code></td></tr>
+                        <tr><td>Порт</td><td><code>465</code></td></tr>
+                        <tr><td>SSL</td><td>✅ Включить</td></tr>
+                        <tr><td>Логин</td><td>Ваш e-mail (например, <code>ivanov@mail.ru</code>)</td></tr>
+                        <tr><td>Пароль</td><td><strong>Пароль приложения</strong></td></tr>
+                    </table>
+                    <div class="warning-box">
+                        <strong>⚠️ Важно:</strong> Аналогично Яндексу, создайте пароль приложения в настройках безопасности Mail.ru.
+                    </div>
+                </div>
+
+                <div id="gmail" class="tab-content">
+                    <h3>Gmail</h3>
+                    <table>
+                        <tr><th>Параметр</th><th>Значение</th></tr>
+                        <tr><td>SMTP-сервер</td><td><code>smtp.gmail.com</code></td></tr>
+                        <tr><td>Порт</td><td><code>465</code></td></tr>
+                        <tr><td>SSL</td><td>✅ Включить</td></tr>
+                        <tr><td>Логин</td><td>Ваш e-mail (например, <code>ivanov@gmail.com</code>)</td></tr>
+                        <tr><td>Пароль</td><td><strong>Пароль приложения</strong></td></tr>
+                    </table>
+                    <div class="warning-box">
+                        <strong>⚠️ Важно:</strong> В настройках Google включите двухфакторную аутентификацию, затем создайте пароль приложения: Аккаунт Google → Безопасность → Двухэтапная проверка → Пароли приложений.
+                    </div>
+                </div>
+
+                <div id="corporate" class="tab-content">
+                    <h3>Корпоративная почта (Exchange/другое)</h3>
+                    <p>Обратитесь к вашему системному администратору или IT-отделу за следующими данными:</p>
+                    <table>
+                        <tr><th>Параметр</th><th>Что спросить у IT</th></tr>
+                        <tr><td>SMTP-сервер</td><td>Адрес сервера исходящей почты</td></tr>
+                        <tr><td>Порт</td><td>Обычно <code>587</code> (STARTTLS) или <code>465</code> (SSL)</td></tr>
+                        <tr><td>SSL</td><td>Включить или выключить (зависит от порта)</td></tr>
+                        <tr><td>Логин</td><td>Ваш корпоративный e-mail</td></tr>
+                        <tr><td>Пароль</td><td>Обычный пароль от почты</td></tr>
+                    </table>
+                </div>
+            </div>
+
+            <div class="steps">
+                <div class="step">
+                    <h4>Заполните все поля</h4>
+                    <p>Введите данные из таблицы выше в соответствующие поля настроек.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Укажите адрес для отчётов</h4>
+                    <p>В поле <strong>«Руководители»</strong> укажите e-mail руководителя или ответственного лица, которому будут приходить сводные отчёты. Можно указать несколько адресов через запятую.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Проверьте настройки</h4>
+                    <p>Нажмите кнопку <strong>«Отправить тестовое письмо»</strong>. Если всё настроено правильно, вы получите письмо с подтверждением.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Сохраните настройки</h4>
+                    <p>Нажмите <strong>«Сохранить»</strong>.</p>
+                </div>
+            </div>
+
+            <div class="info-box">
+                <strong>💡 Совет:</strong> Если тестовое письмо не приходит, проверьте:
+                <ul style="margin-top: 10px; padding-left: 20px;">
+                    <li>Правильность всех параметров из таблицы</li>
+                    <li>Что вы используете пароль приложения, а не обычный пароль (для Яндекс/Mail.ru/Gmail)</li>
+                    <li>Папку «Спам» — иногда письма попадают туда</li>
+                    <li>Файл <code>log.txt</code> в папке <code>%APPDATA%\CertTracker\</code> — там будут подробные ошибки</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Главное окно -->
+        <div class="section" id="window">
+            <h2>🪟 Главное окно и горячие клавиши</h2>
+
+            <h3>Что есть в окне</h3>
+            <ul>
+                <li><strong>Выбор сотрудника</strong> вверху: «Все сотрудники» показывает удостоверения всех, а конкретный сотрудник — только его.</li>
+                <li><strong>Меню «Сотрудники»</strong>: добавить, изменить и удалить сотрудника.</li>
+                <li><strong>«+ Удостоверение»</strong>: добавляет удостоверение выбранному сотруднику (в режиме «Все сотрудники» кнопка неактивна: сначала выберите человека).</li>
+                <li><strong>Три карточки</strong> со счётчиками: «Действуют», «Истекают», «Просрочены». Нажатие на карточку фильтрует таблицу, повторное нажатие снимает фильтр.</li>
+                <li><strong>Поиск и фильтры</strong>: поиск по названию удостоверения и по сотруднику; фильтры «Все», «Действуют», «Истекают», «Просрочены», «Требуют внимания».</li>
+                <li><strong>Таблица</strong>: самые срочные удостоверения сверху. Статус показан цветной плашкой, остаток срока — цветной полоской.</li>
+                <li><strong>Кнопки снизу</strong>: «Изменить», «Удалить» (активны при выбранной строке), «Справка», «Отчёт на почту», «Настройки».</li>
+            </ul>
+
+            <h3>Поведение окна</h3>
+            <ul>
+                <li>Окно со скруглёнными углами и тенью. Размер меняется за края окна.</li>
+                <li>Двойной клик по шапке или кнопка «□» разворачивает окно на весь экран; повторно — возвращает прежний размер.</li>
+                <li>Кнопка «—» сворачивает окно, крестик убирает его в трей: программа продолжает работать и проверять сроки.</li>
+                <li>Значок в трее: двойной клик открывает окно, меню значка позволяет открыть окно или полностью выйти.</li>
+            </ul>
+
+            <h3>Горячие клавиши</h3>
+            <table style="width:100%; border-collapse: collapse;">
+                <tr><td style="padding:6px 10px;"><strong>Ctrl+F</strong></td><td>Поиск</td></tr>
+                <tr><td style="padding:6px 10px;"><strong>Ctrl+N</strong></td><td>Новое удостоверение</td></tr>
+                <tr><td style="padding:6px 10px;"><strong>F5</strong></td><td>Обновить таблицу</td></tr>
+                <tr><td style="padding:6px 10px;"><strong>Enter</strong></td><td>Изменить выбранное удостоверение</td></tr>
+                <tr><td style="padding:6px 10px;"><strong>Delete</strong></td><td>Удалить выбранное удостоверение</td></tr>
+                <tr><td style="padding:6px 10px;"><strong>F1</strong></td><td>Открыть эту справку</td></tr>
+            </table>
+        </div>
+
+        <!-- Сотрудники -->
+        <div class="section" id="employees">
+            <h2>👥 Работа с сотрудниками</h2>
+
+            <h3>Добавление сотрудника</h3>
+            <div class="steps">
+                <div class="step">
+                    <h4>Нажмите кнопку «Добавить»</h4>
+                    <p>Она находится рядом с выпадающим списком «Сотрудник» в верхней части окна.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Заполните данные</h4>
+                    <p><strong>ФИО:</strong> Введите полное имя сотрудника. Рекомендуется формат: <code>ООО «Название» Должность Фамилия Имя Отчество</code></p>
+                    <p><strong>E-mail:</strong> Укажите адрес электронной почты сотрудника. На этот адрес будут приходить уведомления о сроках удостоверений.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Используйте как отправителя (опционально)</h4>
+                    <p>Если вы хотите, чтобы письма отправлялись от имени этого сотрудника, поставьте галочку <strong>«Использовать этот e-mail как отправителя»</strong>. Тогда не нужно будет отдельно настраивать почту в настройках.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Сохраните</h4>
+                    <p>Нажмите <strong>«Сохранить»</strong>.</p>
+                </div>
+            </div>
+
+            <h3>Редактирование сотрудника</h3>
+            <p>Выберите сотрудника в выпадающем списке в шапке, затем <strong>«Сотрудники»</strong> → <strong>«Изменить сотрудника»</strong>.</p>
+
+            <h3>Удаление сотрудника</h3>
+            <p>Выберите сотрудника, затем <strong>«Сотрудники»</strong> → <strong>«Удалить сотрудника»</strong>. Появится предупреждение — для подтверждения нужно будет ввести слово <code>УДАЛИТЬ</code>.</p>
+
+            <div class="warning-box">
+                <strong>⚠️ Внимание:</strong> При удалении сотрудника удаляются все его удостоверения. Это действие нельзя отменить!
+            </div>
+        </div>
+
+        <!-- Удостоверения -->
+        <div class="section" id="certificates">
+            <h2>📜 Работа с удостоверениями</h2>
+
+            <h3>Добавление удостоверения</h3>
+            <div class="steps">
+                <div class="step">
+                    <h4>Выберите сотрудника</h4>
+                    <p>В выпадающем списке сверху выберите сотрудника, которому нужно добавить удостоверение.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Нажмите «+ Добавить удостоверение»</h4>
+                    <p>Кнопка находится в нижней части окна.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Выберите шаблон (рекомендуется)</h4>
+                    <p>В поле <strong>«Шаблон»</strong> выберите нужный тип удостоверения из списка. Название и срок подставятся автоматически. Доступные шаблоны:</p>
+                    <ul style="margin-top: 10px; padding-left: 20px;">
+                        <li>Работа на высоте II / III</li>
+                        <li>ГНВП</li>
+                        <li>Медицинский осмотр (МО) / Углубленный (УМО)</li>
+                        <li>Охрана труда А / Б / В</li>
+                        <li>Оказание первой помощи</li>
+                        <li>СИЗ</li>
+                        <li>Промышленная безопасность</li>
+                        <li>ПТМ</li>
+                        <li>Электробезопасность</li>
+                        <li>И другие</li>
+                    </ul>
+                </div>
+
+                <div class="step">
+                    <h4>Укажите дату выдачи</h4>
+                    <p>Нажмите на поле <strong>«Дата выдачи»</strong> и выберите дату в календаре мышью, или нажмите кнопку 📅 справа.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Выберите период действия</h4>
+                    <p>В поле <strong>«Период»</strong> выберите срок:</p>
+                    <ul style="margin-top: 10px; padding-left: 20px;">
+                        <li>6 месяцев</li>
+                        <li>1 год</li>
+                        <li>2 года</li>
+                        <li>3 года</li>
+                        <li>4 года</li>
+                        <li>5 лет</li>
+                    </ul>
+                    <p style="margin-top: 10px;">Дата окончания рассчитается автоматически. Вы увидите её в поле «Действует до» и количество оставшихся дней.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Сохраните</h4>
+                    <p>Нажмите <strong>«Сохранить»</strong>.</p>
+                </div>
+            </div>
+
+                        <h3>Выбор даты в календаре</h3>
+            <p>Рядом с полями «Дата выдачи» и «Действует до» есть кнопка календаря. Стрелки ‹ › (или колесо мыши) листают месяцы, клик по заголовку «Март 2026» открывает быстрый выбор месяца и года, кнопка «Сегодня» выбирает текущую дату. С клавиатуры: стрелки двигают день, Enter выбирает, Esc закрывает. Дату можно и просто ввести в поле вручную.</p>
+
+            <h3>Редактирование удостоверения</h3>
+            <p><strong>Дважды щёлкните</strong> по строке с удостоверением в таблице, или нажмите правой кнопкой мыши → «Изменить».</p>
+
+            <div class="info-box">
+                <strong>💡 Важно:</strong> Если вы измените дату окончания на более позднюю (продлите удостоверение), все уведомления сбросятся автоматически, и программа начнёт следить за новым сроком.
+            </div>
+
+            <h3>Удаление удостоверения</h3>
+            <p>Выделите строку и нажмите правой кнопкой мыши → «Удалить», или используйте контекстное меню.</p>
+
+            <h3>Цветовая индикация</h3>
+            <table>
+                <tr><th>Цвет</th><th>Значение</th></tr>
+                <tr>
+                    <td><span style="display: inline-block; width: 20px; height: 20px; background: #FFF4E2; border: 1px solid #9A6200; vertical-align: middle;"></span> Оранжевый</td>
+                    <td>До окончания осталось менее 30 дней (настраивается). Пора готовиться к продлению.</td>
+                </tr>
+                <tr>
+                    <td><span style="display: inline-block; width: 20px; height: 20px; background: #FDE3E3; border: 1px solid #C62828; vertical-align: middle;"></span> Красный (жирный)</td>
+                    <td>Срок истёк. Удостоверение просрочено, работа невозможна!</td>
+                </tr>
+                <tr>
+                    <td><span style="display: inline-block; width: 20px; height: 20px; background: #FFFFFF; border: 1px solid #2E7D32; vertical-align: middle;"></span> Обычный</td>
+                    <td>Удостоверение действует, срок ещё не скоро.</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Уведомления -->
+        <div class="section" id="notifications">
+            <h2>🔔 Как работают уведомления</h2>
+
+            <h3>Экранные уведомления</h3>
+            <p>Программа проверяет сроки <strong>каждый день</strong>. Если у какого-то удостоверения осталось мало дней или оно просрочено, появится всплывающее уведомление в правом нижнем углу экрана со звуковым сигналом.</p>
+            
+            <div class="info-box">
+                <strong>Когда появляются уведомления:</strong>
+                <ul style="margin-top: 10px; padding-left: 20px;">
+                    <li><strong>Оранжевые (истекают):</strong> за 30 дней до окончания (можно изменить в настройках)</li>
+                    <li><strong>Красные (просрочены):</strong> после окончания срока действия</li>
+                </ul>
+                <p style="margin-top: 10px;">Уведомления будут приходить <strong>каждый день</strong>, пока вы не продлите удостоверение (не измените дату окончания на более позднюю).</p>
+            </div>
+            <h3>Центр уведомлений Windows 10/11</h3>
+            <p>Каждое экранное уведомление дублируется в системный Центр уведомлений Windows (значок даты и времени справа внизу, либо Win+N). Если вы пропустили всплывающее окно, уведомление останется там, пока вы его не закроете. По одному уведомлению на удостоверение; при повторе на следующий день оно заменяет вчерашнее, а не копится.</p>
+            <p>Если уведомления Windows отключены (Параметры → Система → Уведомления) или не показались, программа покажет обычное всплывающее окно из трея. Отключить дублирование можно, добавив в config.json строку <code>"windows_toasts": false</code>.</p>
+
+
+            <h3>Автоматические письма</h3>
+            <p>Письма уходят сами, ничего нажимать не нужно. Адресаты: <strong>сотрудник</strong> (его e-mail из карточки) и <strong>руководители</strong> (список в «Настройки» → «Почта» → «Руководители», они получают копию).</p>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li><strong>Предупреждение:</strong> один раз, когда до окончания остаётся 30 дней (или другой настроенный срок). Каждый день его повторять не нужно и не будет.</li>
+                <li><strong>Письмо о просрочке:</strong> один раз, когда срок истёк.</li>
+                <li><strong>Бэкап базы:</strong> раз в 30 дней на e-mail сотрудника, с инструкцией по восстановлению внутри письма (подробнее в разделе «Отчёты и бэкапы»).</li>
+            </ul>
+
+            <div class="info-box">
+                <strong>🛡️ Контроль отправки.</strong> Письмо считается отправленным только после того, как его принял почтовый сервер.
+                Если в нужный день компьютер был выключен или без интернета, письмо уйдёт при первой возможности: как только программа запущена и есть связь,
+                она сама досылает всё пропущенное (проверка каждые 10 минут, повтор неудачных — каждые 30 минут), даже если до окончания осталось уже меньше 30 дней.
+                Если письмо не ушло, вы увидите уведомление, а причина (нет интернета, неверный пароль, адрес отклонён) будет записана в
+                <strong>«Настройки» → «Данные» → «Журнал отправки писем»</strong> (он же в меню значка в трее). Там же есть кнопка «Отправить неотправленные сейчас».
+                Если у почтового сервера включено подтверждение доставки (DSN), сообщение об ошибке доставки придёт в ящик отправителя.
+                Если у сотрудника и руководителей не указан ни один адрес, письмо отправить некому, и это тоже отмечается в журнале.
+            </div>
+
+            <h3>Настройка срока предупреждения</h3>
+            <p>По умолчанию программа предупреждает за 30 дней. Чтобы изменить:</p>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Откройте <strong>«Настройки»</strong> → вкладка <strong>«Основные»</strong></li>
+                <li>Измените значение в поле <strong>«Предупреждать за»</strong> (от 1 до 365 дней)</li>
+                <li>Нажмите <strong>«Сохранить»</strong></li>
+            </ol>
+        </div>
+
+        <!-- Отчёты и бэкапы -->
+        <div class="section" id="reports">
+            <h2>📊 Отчёты и резервные копии</h2>
+
+            <h3>Отчёт на почту</h3>
+            <p>Можно отправить сводный отчёт по удостоверениям руководству или ответственному лицу.</p>
+
+            <div class="steps">
+                <div class="step">
+                    <h4>Нажмите «Отчёт на почту»</h4>
+                    <p>Кнопка находится в нижней части главного окна. Если в списке выбран конкретный сотрудник, окно отчёта сразу предложит отчёт по нему.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Выберите, по кому отчёт</h4>
+                    <p>В появившемся окне выберите:</p>
+                    <ul style="margin-top: 10px; padding-left: 20px;">
+                        <li><strong>По всем сотрудникам</strong> — одно письмо со всеми сотрудниками</li>
+                        <li><strong>По одному сотруднику</strong> — выберите нужного из списка; письмо будет только по нему</li>
+                    </ul>
+                </div>
+
+                <div class="step">
+                    <h4>Укажите получателей</h4>
+                    <p>В поле «Получатели» введите e-mail адреса через запятую.</p>
+                </div>
+
+                <div class="step">
+                    <h4>Отправьте</h4>
+                    <p>Нажмите <strong>«Отправить»</strong>. Письмо будет содержать:</p>
+                    <ul style="margin-top: 10px; padding-left: 20px;">
+                        <li>Оформленное HTML-письмо: счётчики, блок «Требуют внимания» и все удостоверения от самых срочных к самым дальним</li>
+                        <li>Excel-файл с таблицей удостоверений</li>
+                        <li>Текстовый файл с подробным списком</li>
+                    </ul>
+                </div>
+            </div>
+
+            <h3>Экспорт в CSV</h3>
+            <p>Нажмите <strong>«Настройки»</strong> → вкладка <strong>«Данные»</strong> → <strong>«Экспорт CSV»</strong>. Файл откроется в Excel.</p>
+
+            <h3>Резервное копирование (бэкап)</h3>
+            <p>Рекомендуется регулярно делать резервные копии базы данных!</p>
+
+            <div class="accordion">
+                <div class="accordion-item">
+                    <div class="accordion-header">Бэкап на диск</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Нажмите <strong>«Настройки»</strong> → <strong>«Данные»</strong> → <strong>«Бэкап на диск»</strong>.</p>
+                            <p>Копия сохранится в папке <code>%APPDATA%\CertTracker\backups\</code>.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Бэкап на почту</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Нажмите <strong>«Настройки»</strong> → <strong>«Данные»</strong> → <strong>«Бэкап на почту»</strong>.</p>
+                            <p>Откроется окно выбора получателя: <strong>сотрудник из списка</strong> (у кого указан e-mail) или <strong>другой адрес</strong>. Копия уйдёт только выбранному получателю.</p>
+                            <p>В письмо автоматически добавляется инструкция, как восстановить базу.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Автоматический бэкап раз в 30 дней</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Раз в 30 дней программа сама отправляет копию базы на e-mail сотрудника. Настройка: <strong>«Настройки» → «Данные»</strong>: включить или выключить, выбрать получателя (по умолчанию сотрудник с e-mail отправителя) и период.</p>
+                            <p>Отправка контролируется так же, как и остальные письма: при неудаче программа повторит попытку, а результат виден в журнале отправки.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Восстановление из бэкапа</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Нажмите <strong>«Настройки»</strong> → <strong>«Данные»</strong> → <strong>«Восстановить»</strong>.</p>
+                            <p>Выберите файл бэкапа (с расширением <code>.db</code>) и подтвердите замену текущей базы.</p>
+                            <div class="warning-box">
+                                <strong>⚠️ Внимание:</strong> Текущие данные будут полностью заменены данными из бэкапа!
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Частые вопросы -->
+        <div class="section" id="faq">
+            <h2>❓ Частые вопросы</h2>
+
+            <div class="accordion">
+                <div class="accordion-item">
+                    <div class="accordion-header">Как закрыть программу полностью?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Нажатие на крестик (×) в правом верхнем углу <strong>не закрывает</strong> программу, а сворачивает её в трей.</p>
+                            <p>Чтобы полностью выйти:</p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li>Нажмите правой кнопкой мыши на иконку в трее (рядом с часами)</li>
+                                <li>Выберите <strong>«Выход»</strong></li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Программа запускается автоматически при включении компьютера?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Да, если в настройках включена галочка <strong>«Запускать вместе с Windows»</strong>.</p>
+                            <p>Чтобы отключить:</p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li>Откройте <strong>«Настройки»</strong> → <strong>«Основные»</strong></li>
+                                <li>Снимите галочку <strong>«Запускать вместе с Windows»</strong></li>
+                                <li>Нажмите <strong>«Сохранить»</strong></li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Можно ли указать несколько e-mail адресов для отчётов?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Да! В поле «Руководители» можно указать несколько адресов через запятую или точку с запятой:</p>
+                            <pre><code>hr@company.ru, boss@company.ru; director@company.ru</code></pre>
+                            <p>Письма придут всем указанным адресатам.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Как перенести программу на другой компьютер?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Скопируйте всю папку <code>%APPDATA%\CertTracker\</code> на новый компьютер в такое же место.</p>
+                            <p>Как найти эту папку:</p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li>Нажмите <kbd>Win + R</kbd></li>
+                                <li>Введите <code>%APPDATA%</code> и нажмите Enter</li>
+                                <li>Найдите папку <code>CertTracker</code> и скопируйте её</li>
+                            </ol>
+                            <p>На новом компьютере вставьте её в ту же папку <code>%APPDATA%</code>.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Где хранятся все данные программы?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Все данные хранятся в папке <code>%APPDATA%\CertTracker\</code>:</p>
+                            <ul style="padding-left: 20px; margin-top: 10px;">
+                                <li><code>certificates.db</code> — база данных (сотрудники и удостоверения)</li>
+                                <li><code>config.json</code> — настройки программы</li>
+                                <li><code>backups\</code> — резервные копии</li>
+                                <li><code>log.txt</code> — журнал событий и ошибок</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Можно ли добавить свой шаблон удостоверения?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Да! Откройте <strong>«Настройки»</strong> → вкладка <strong>«Шаблоны»</strong> → нажмите <strong>«Добавить шаблон»</strong>.</p>
+                            <p>Введите название и выберите срок действия. Новый шаблон появится в списке при добавлении удостоверений.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Что делать, если уведомления не приходят?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Проверьте:</p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li>Программа запущена (иконка видна в трее)</li>
+                                <li>В настройках почты все параметры заполнены правильно</li>
+                                <li>Тестовое письмо отправляется успешно</li>
+                                <li>У сотрудника указан e-mail в карточке</li>
+                            </ol>
+                            <p>Подробности ошибок смотрите в файле <code>log.txt</code>.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Импорт -->
+        <div class="section" id="import">
+            <h2>📥 Загрузка удостоверений из файла (импорт)</h2>
+            <div class="info-box">
+                <strong>Самый простой способ:</strong> заполнять ничего не нужно. Сотрудник вносит удостоверения в своей программе и отправляет отчёт на почту руководителю («Отчёт на почту» → «По одному сотруднику»). Руководитель сохраняет <strong>файл Excel из этого письма</strong> и выбирает <strong>«Сотрудники» → «Импорт из файла…»</strong>. Все удостоверения (и e-mail сотрудника) загрузятся в его базу. Подойдёт и файл «Экспорт CSV».
+            </div>
+            <p style="margin-top:10px;">Текстовый файл .txt из письма для импорта не подходит: в нём нет даты выдачи. Берите вложение .xlsx.</p>
+            <p>Если сотрудникам нужно внести много удостоверений заранее, можно воспользоваться шаблоном:</p>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Руководитель: <strong>«Сотрудники» → «Шаблон для заполнения (Excel)…»</strong> и отправляет файл сотруднику. В шаблоне есть лист «Как заполнять».</li>
+                <li>Сотрудник заполняет по строке на каждое удостоверение: ФИО, e-mail (по желанию), название, периодичность (по желанию), <strong>дата выдачи</strong> и <strong>действует до</strong> в формате ДД.ММ.ГГГГ. Файл возвращается руководителю.</li>
+                <li>Руководитель: <strong>«Сотрудники» → «Импорт из файла…»</strong>, выбирает файл. Откроется предпросмотр: что будет добавлено, что продлено, что пропущено и какие строки с ошибками (с причиной). Ненужные строки можно отключить галочкой.</li>
+                <li>«Импортировать выбранное». Перед записью программа сама делает копию базы.</li>
+            </ol>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li>Сотрудников, которых ещё нет, программа создаёт сама. Сотрудники ищутся по ФИО без учёта регистра и «е/ё».</li>
+                <li>Если такое удостоверение уже есть с той же датой окончания, строка пропускается. Если в файле срок <strong>позже</strong>, это считается продлением, и даты обновляются. Если в базе срок позже, строка пропускается.</li>
+                <li>Принимаются файлы .xlsx и .csv: отчёт из письма, файл «Экспорт CSV» из этой же программы или шаблон. Повторная загрузка того же файла ничего не дублирует.</li>
+            </ul>
+        </div>
+
+        <!-- Обновления -->
+        <!-- Установщик -->
+        <div class="section" id="setup">
+            <h2>📦 Установка на компьютеры сотрудников</h2>
+            <p>Для сотрудников есть маленький установщик <strong>CertTrackerSetup.exe</strong> (около 10 МБ). Он сам скачивает программу с GitHub, проверяет файл по контрольной сумме SHA-256 и настраивает всё без вопросов. Права администратора не нужны.</p>
+            <h3>Системные требования</h3>
+            <p>Установщик один для всех: он сам определяет Windows и ставит подходящую редакцию.</p>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li><strong>Windows 10 (версия 1809 и новее) и Windows 11:</strong> основная редакция, уведомления дублируются в Центр уведомлений.</li>
+                <li><strong>Windows 7 (с Service Pack 1), 8, 8.1 и Windows 10 старее 1809:</strong> редакция «Win7». Работает так же, но вместо Центра уведомлений Windows показывает всплывающие подсказки из трея. Файл 32-разрядный и подходит и для 32-, и для 64-разрядных систем.</li>
+            </ul>
+            <h3>Что делает сотрудник</h3>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Запускает <code>CertTrackerSetup.exe</code>. Если Windows пишет «Защитник Windows SmartScreen запретил запуск», нажмите <strong>«Подробнее» → «Выполнить в любом случае»</strong>: файл не подписан цифровой подписью.</li>
+                <li>Нажимает <strong>«Установить»</strong>. Папка по умолчанию <code>C:\AI\CertTracker</code>, при желании её можно изменить кнопкой «Выбрать…».</li>
+                <li>Ждёт 1–2 минуты. Появятся ярлык на рабочем столе и в меню «Пуск», включится автозапуск вместе с Windows, программа откроется сама. Можно вводить удостоверения.</li>
+            </ol>
+            <p>Адрес репозитория для автообновления уже прописан в программе, ничего настраивать не нужно. Если программа уже стоит, установщик заменит её новой версией, а данные сохранятся.</p>
+            <h3>Как передать установщик (для администратора)</h3>
+            <p>Установщик выкладывается автоматически вместе с каждым релизом. Постоянная ссылка на последнюю версию: <code>https://github.com/KreaForge/certtracker/releases/latest/download/CertTrackerSetup.exe</code>. Отправьте сотрудникам эту ссылку: почтовые службы часто блокируют вложенные exe-файлы. Скачать файл можно и со страницы Releases.</p>
+            <h3>Для опытных: тихая установка</h3>
+            <p><code>CertTrackerSetup.exe --silent</code> ставит программу без окна. Дополнительные параметры: <code>--dir "D:\Папка"</code>, <code>--no-desktop</code>, <code>--no-startmenu</code>, <code>--no-autostart</code>, <code>--no-run</code>, <code>--edition win7</code> или <code>--edition modern</code> (выбор версии вручную). В окне установщика то же самое делает блок «Версия программы»: по умолчанию стоит «Подобрать автоматически», при необходимости выберите «Для Windows 10 / 11» или «Для Windows 7 / 8 / 8.1». В меню «Пуск» создаётся папка «Учёт удостоверений» с ярлыками запуска и удаления. Журнал установки: <code>%TEMP%\CertTrackerSetup_log.txt</code>.</p>
+            <h3>Как удалить программу</h3>
+            <p>Три равнозначных способа, все открывают одно и то же окно выбора:</p>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li><strong>Меню «Пуск»</strong> → папка «Учёт удостоверений» → <strong>«Удалить программу»</strong> (лежит рядом с ярлыком запуска);</li>
+                <li><strong>«Параметры» → «Приложения»</strong> → «Учёт служебных удостоверений» → «Удалить»;</li>
+                <li>в самой программе: «Настройки» → «Данные» → «Удалить программу…».</li>
+            </ul>
+            <p>В окне выбора два варианта: <strong>«Удалить только программу»</strong> (база, настройки и резервные копии остаются в <code>%APPDATA%\CertTracker</code> и вернутся при новой установке) и <strong>«Удалить полностью»</strong> (вместе с базой; потребуется ещё одно подтверждение). Если сомневаетесь, выбирайте первый вариант.</p>
+        </div>
+
+        <div class="section" id="updates">
+            <h2>🔄 Автообновление</h2>
+            <p>Программа раз в сутки проверяет, не вышла ли новая версия на GitHub. Если вышла, появится уведомление, а в меню значка в трее пункт <strong>«Обновить до версии …»</strong>. Данные (база, настройки) при обновлении не затрагиваются. Ручная проверка: «Настройки» → «Данные» → «Проверить обновления».</p>
+            <p>Безопасность: новый файл проверяется по контрольной сумме SHA-256, загрузка идёт только из релизов вашего репозитория. Если что-то пошло не так, прежняя версия остаётся на месте.</p>
+            <p><strong>Два репозитория.</strong> Редакция для Windows 10/11 обновляется из <code>KreaForge/certtracker</code>, редакция для Windows 7/8 из <code>KreaForge/certtracker.7</code>. Адреса прописаны в программе и в установщике. В оба репозитория загружаются одни и те же файлы, а релизы выпускаются с одинаковыми номерами версий.</p>
+            <h3>Как выпустить обновление (для администратора)</h3>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Один раз: создайте на GitHub репозиторий и загрузите в него все файлы проекта (включая папку <code>.github</code>). Адрес репозитория жёстко прописан в <code>cert_tracker.py</code> (<code>DEFAULT_UPDATE_REPO = "KreaForge/certtracker"</code>) и в настройках программы не меняется; если назовёте репозиторий иначе, исправьте эту строку и в <code>installer.py</code> (<code>REPO</code>).</li>
+                <li>Для нового выпуска загрузите изменённые файлы и создайте тег версии, например <code>v1.1.0</code> (на сайте: Releases → Draft a new release).</li>
+                <li>GitHub сам соберёт exe на своих серверах (не нужно отправлять большие файлы) и опубликует <code>CertTracker.exe</code> и <code>CertTracker.exe.sha256</code>. Через несколько минут программы у сотрудников предложат обновиться.</li>
+            </ol>
+            <div class="warning-box">
+                <strong>Важно:</strong> репозиторий должен быть <strong>публичным</strong> (иначе программа не сможет проверять релизы без токена), а значит исходный код и название компании будут видны всем. В программе нет паролей: почта и пароли хранятся только на компьютере пользователя.
+                Если публичность недопустима, можно вместо автоматической проверки раздавать новую сборку вручную.
+            </div>
+        </div>
+
+        <!-- Иконка в трее -->
+        <div class="section" id="tray">
+            <h2>🚦 Иконка в трее</h2>
+            <p>Значок программы рядом с часами живой: он пульсирует, а цвет показывает самое срочное состояние удостоверений. Наведите курсор, чтобы увидеть количество.</p>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li><strong>Зелёная галочка:</strong> всё в порядке, медленная пульсация.</li>
+                <li><strong>Жёлтый «!»:</strong> есть истекающие удостоверения, пульсация быстрее.</li>
+                <li><strong>Красный «!»:</strong> есть просроченные, пульсация частая.</li>
+                <li><strong>Серая точка:</strong> удостоверений пока нет.</li>
+            </ul>
+            <p>Двойной клик по значку открывает окно, правая кнопка открывает меню (проверить сроки, отчёт, журнал отправки, выход).</p>
+        </div>
+
+        <!-- Мастер первого запуска -->
+        <div class="section" id="wizard">
+            <h2>🧙 Мастер первого запуска</h2>
+            <p>При первом запуске программа сама проведёт вас по шагам: <strong>кто вы</strong> (ФИО и e-mail) → <strong>почта</strong> → <strong>Telegram</strong> (по желанию) → <strong>первое удостоверение</strong> → готово. Любой шаг можно пропустить; мастер можно запустить снова: кнопка «Сотрудники» → «Мастер настройки…».</p>
+            <ul style="padding-left: 20px; margin-top: 10px;">
+                <li><strong>Почта.</strong> Служба определяется по адресу (Яндекс, Mail.ru, Gmail, Rambler, Outlook), адрес сервера и порт подставляются сами. Остаётся вставить «пароль приложения» (кнопка «Как получить пароль» открывает нужную страницу) и нажать «Проверить почту»: на ваш адрес придёт тестовое письмо. Если что-то не так, программа объяснит причину простыми словами.</li>
+                <li><strong>Файл настроек от администратора.</strong> Администратор сохраняет его в «Настройки → Основные → Сохранить файл настроек для коллег…». В файле адрес почтового сервера, получатели-руководители, срок предупреждения и токен Telegram-бота. Логин и пароль почты в него <strong>не входят</strong>. Сотрудник нажимает «Загрузить файл настроек…» на первом шаге мастера или в настройках.</li>
+                <li><strong>Тема оформления.</strong> «Настройки → Основные → Тема»: светлая, тёмная или «как в Windows» (по системной настройке). Применяется сразу, без перезапуска. Письма и отчёты всегда остаются светлыми, чтобы одинаково читаться в любой почте.</li>
+                <li><strong>Крупный шрифт.</strong> «Настройки → Основные → Крупный шрифт» (или галочка на последнем шаге мастера) увеличивает текст и строки таблицы примерно на 25%. Действует после перезапуска программы.</li>
+            </ul>
+            <p>У тех, кто пользовался программой раньше, мастер сам не открывается.</p>
+        </div>
+
+        <!-- Telegram -->
+        <div class="section" id="telegram">
+            <h2>✈️ Уведомления в Telegram</h2>
+            <p>Бесплатная замена СМС: те же два события, что и в письмах, <strong>по одному разу</strong> каждое: предупреждение за 30 дней (срок меняется в настройках) и просрочка. У Telegram своя отметка «отправлено» и свой контроль: если ПК был выключен или не было интернета, сообщение уйдёт при первой возможности, а ошибки видны в журнале отправки.</p>
+            <h3>Настройка (один раз, администратору)</h3>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>В Telegram найдите бота <strong>@BotFather</strong> и отправьте ему <code>/newbot</code>.</li>
+                <li>Придумайте имя и логин бота (логин заканчивается на <code>bot</code>).</li>
+                <li>BotFather пришлёт <strong>токен</strong>. Вставьте его в «Настройки → Telegram» и нажмите «Проверить бота».</li>
+                <li>Сохраните файл настроек для коллег («Настройки → Основные»): токен уйдёт сотрудникам вместе с ним, вводить его вручную не придётся.</li>
+            </ol>
+            <h3>Подключение сотрудника</h3>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Откройте карточку сотрудника («Сотрудники» → «Изменить сотрудника») и нажмите <strong>«Пригласить в Telegram»</strong>. Ссылка скопируется и откроется в Telegram.</li>
+                <li>Сотрудник нажимает в чате с ботом <strong>«Запустить»</strong> (Start).</li>
+                <li>Программа подключит его сама (проверка каждые 10 минут, а кнопка «Проверить подключение» делает это сразу) и пришлёт приветствие. Кнопка «Тестовое сообщение» проверяет связь.</li>
+            </ol>
+            <div class="warning-box">
+                <strong>Важно:</strong> токен бота даёт управление ботом: не публикуйте его. Сотрудник должен нажать «Запустить» не позднее чем за сутки до проверки: Telegram хранит такие нажатия 24 часа. Если сотрудник заблокирует бота, в журнале появится «Сотрудник заблокировал бота». В некоторых сетях Telegram заблокирован: тогда сообщения не уйдут, а письма продолжат работать.
+            </div>
+        </div>
+
+        <!-- Сборка -->
+        <div class="section" id="build">
+            <h2>🛠️ Сборка exe-файла (для администратора)</h2>
+            <p>Программу можно передать коллегам небольшим архивом (без готового exe) — на их компьютере она соберётся сама.</p>
+            <ol style="padding-left: 20px; margin-top: 10px;">
+                <li>Распакуйте архив целиком (правый клик → «Извлечь всё»). Из самого архива запускать нельзя.</li>
+                <li>Дважды щёлкните <strong>build.bat</strong> и ждите. Первый раз 5–15 минут: недостающие компоненты (при необходимости и сам Python) скачиваются автоматически, повторяются при сбоях интернета.</li>
+                <li>В конце появится сообщение «Сборка завершена успешно», файл <strong>CertTracker.exe</strong> рядом с build.bat и ярлык на рабочем столе. Программа перед этим проходит автоматическую самопроверку.</li>
+            </ol>
+            <div class="info-box">
+                <strong>Антивирус.</strong> Программы, упакованные PyInstaller, антивирусы иногда ошибочно считают подозрительными. Чтобы этого избежать: упаковщик UPX отключён, в файл вписаны название компании и описание, а если запустить build.bat от имени администратора, папка проекта сама добавится в исключения защитника Windows.
+                Если антивирус всё же удалил файл: откройте «Защита Windows» → «Защита от вирусов и угроз» → «Журнал защиты», восстановите файл, добавьте папку в исключения и запустите build.bat снова.
+                Запуск <code>build.bat folder</code> собирает программу папкой вместо одного файла — так антивирусы срабатывают заметно реже.
+            </div>
+            <p>Если что-то не получилось, откройте файл <strong>build_log.txt</strong> в папке сборки и отправьте разработчику.</p>
+        </div>
+
+        <!-- Решение проблем -->
+        <div class="section" id="troubleshooting">
+            <h2>🔧 Решение проблем</h2>
+
+            <div class="accordion">
+                <div class="accordion-item">
+                    <div class="accordion-header">Письма не отправляются</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p><strong>Возможные причины и решения:</strong></p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li><strong>Неверный пароль:</strong> Для Яндекс/Mail.ru/Gmail используйте пароль приложения, а не обычный пароль от почты</li>
+                                <li><strong>Неправильный порт:</strong> Для SSL (465) включите галочку SSL, для STARTTLS (587) — выключите</li>
+                                <li><strong>Антивирус/фаервол:</strong> Убедитесь, что они не блокируют программу</li>
+                                <li><strong>Проверьте лог:</strong> Откройте файл <code>%APPDATA%\CertTracker\log.txt</code> — там будет точная ошибка</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Программа не запускается</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p><strong>Что попробовать:</strong></p>
+                            <ol style="padding-left: 20px; margin-top: 10px;">
+                                <li>Убедитесь, что программа не уже запущена (проверьте трей)</li>
+                                <li>Попробуйте запустить от имени администратора (правый клик → Запуск от имени администратора)</li>
+                                <li>Проверьте, не блокирует ли антивирус</li>
+                                <li>Переустановите программу</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Даты отображаются неправильно</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Убедитесь, что в настройках Windows выбран правильный формат дат и регион — Россия.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item">
+                    <div class="accordion-header">Как полностью удалить программу?</div>
+                    <div class="accordion-content">
+                        <div class="accordion-body">
+                            <p>Откройте меню «Пуск» → «Учёт удостоверений» → <strong>«Удалить программу»</strong> (или «Настройки» → «Данные» → «Удалить программу…») и выберите: только программу (база останется) или полностью.</p>
+                            <p>Для подтверждения нужно будет ввести слово <code>УДАЛИТЬ</code>.</p>
+                            <p>Будут удалены:</p>
+                            <ul style="padding-left: 20px; margin-top: 10px;">
+                                <li>Все данные программы</li>
+                                <li>Настройки</li>
+                                <li>Резервные копии</li>
+                                <li>Автозапуск из Windows</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-box">
+                <strong>💡 Совет:</strong> Если проблема не решается, обратитесь к разработчику. Файл <code>log.txt</code> с ошибками поможет быстрее найти причину.
+            </div>
+        </div>
+
+        <!-- Контакты -->
+        <div class="section">
+            <h2>📞 Контакты</h2>
+            <p>Если у вас возникли вопросы или проблемы, обратитесь к разработчику:</p>
+            
+            <table>
+                <tr><th>Компания</th><td>ООО «ТПЕС - Сервис»</td></tr>
+                <tr><th>Разработчик</th><td>Ведущий инженер Клишин Виктор Валерьевич</td></tr>
+                <tr><th>Дата создания</th><td>26.06.2026</td></tr>
+            </table>
+
+            <div class="success-box">
+                <strong>✅ Спасибо за использование программы!</strong><br>
+                Надеемся, она поможет вам эффективно управлять сроками служебных удостоверений.
+            </div>
+        </div>
+
+        <!-- Футер -->
+        <div class="footer">
+            <p>© 2026 ООО «ТПЕС - Сервис». Все права защищены.</p>
+            <p>Версия инструкции: 1.0 | Дата: 26.06.2026</p>
+        </div>
+    </div>
+
+    <script>
+        // Аккордеон
+        document.querySelectorAll('.accordion-header').forEach(header => {
+            header.addEventListener('click', () => {
+                const item = header.parentElement;
+                const isActive = item.classList.contains('active');
+                
+                // Закрыть все в том же аккордеоне
+                item.parentElement.querySelectorAll('.accordion-item').forEach(i => {
+                    i.classList.remove('active');
+                });
+                
+                // Открыть текущий, если он не был открыт
+                if (!isActive) {
+                    item.classList.add('active');
+                }
+            });
+        });
+
+        // Табы
+        function openTab(evt, tabName) {
+            const tabContents = document.querySelectorAll('.tab-content');
+            tabContents.forEach(content => {
+                content.classList.remove('active');
+            });
+
+            const tabButtons = document.querySelectorAll('.tab-button');
+            tabButtons.forEach(button => {
+                button.classList.remove('active');
+            });
+
+            document.getElementById(tabName).classList.add('active');
+            evt.currentTarget.classList.add('active');
+        }
+
+        // Плавная прокрутка к якорям
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }
+            });
+        });
+
+        // Открыть первый аккордеон в каждой секции
+        document.querySelectorAll('.accordion').forEach(accordion => {
+            const firstItem = accordion.querySelector('.accordion-item');
+            if (firstItem) {
+                firstItem.classList.add('active');
+            }
+        });
+    </script>
+</body>
+</html>
