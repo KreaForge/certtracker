@@ -174,11 +174,12 @@ DEFAULT_CONFIG = {
     "auto_backup_last": "",
     "update_auto": True,
     "update_last_check": "",
+    "telegram_role": "",             # "admin" (создаёт бота) или "user" (подключается к готовому)
     "telegram_token": "",            # токен бота от @BotFather (пусто - Telegram не используется)
     "telegram_bot_username": "",
     "wizard_done": False,            # мастер первого запуска пройден или пропущен
     "big_font": False,               # устарело: заменено на ui_scale (учитывается, если ui_scale не задан)
-    "ui_scale": "auto",              # масштаб интерфейса: "auto" или 1.0 / 1.25 / 1.5 / 1.75 / 2.0
+    "ui_scale": "1.0",               # масштаб интерфейса: по умолчанию 100%; "auto" или 1.0 / 1.25 / 1.5 / 1.75 / 2.0
     "theme": "light",                # тема оформления: light / dark / auto (как в Windows)
 }
 
@@ -700,7 +701,7 @@ def run_cleanup(job_path: str, tries: int = 30, delay: float = 1.0, first_wait: 
 # Масштаб интерфейса
 # ---------------------------------------------------------------------------
 
-UI_SCALE_CHOICES = (("auto", "Авто"), ("1.0", "100%"), ("1.25", "125%"), ("1.5", "150%"),
+UI_SCALE_CHOICES = (("1.0", "100% (по умолчанию)"), ("auto", "Авто (по размеру экрана)"), ("1.25", "125%"), ("1.5", "150%"),
                     ("1.75", "175%"), ("2.0", "200%"))
 
 
@@ -716,9 +717,9 @@ def auto_ui_scale(native_width_px: float, width_mm: float, dpr: float) -> float:
         if not 70 <= ppi <= 400:                 # EDID врёт (проекторы, переходники): не доверяем
             return 1.0
         ratio = ppi / (96.0 * dpr)
-        if ratio < 1.15:
+        if ratio < 1.2:
             return 1.0
-        return max(1.0, min(1.75, round(ratio * 4) / 4))
+        return max(1.0, min(1.5, round(ratio * 4) / 4))      # осторожно: не больше 150%
     except (TypeError, ValueError, ZeroDivisionError):
         return 1.0
 

@@ -7,11 +7,11 @@
 import html
 import os
 
-from PySide6.QtCore import QUrl, Qt, Signal
+from PySide6.QtCore import QThread, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
+    QApplication, QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar,
+    QLineEdit, QMessageBox, QPushButton, QRadioButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
 )
 
 import ct_telegram as tg
@@ -50,15 +50,81 @@ def password_field(edit):
     return box
 
 
-class _Busy:
-    """Курсор ожидания на время сетевого запроса."""
+class _FnThread(QThread):
+    """Выполняет функцию в фоновом потоке и возвращает результат или ошибку сигналом."""
+    done = Signal(object, object)
 
-    def __enter__(self):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        QApplication.processEvents()
+    def __init__(self, fn, parent=None):
+        super().__init__(parent)
+        self._fn = fn
 
-    def __exit__(self, *a):
-        QApplication.restoreOverrideCursor()
+    def run(self):
+        try:
+            self.done.emit(self._fn(), None)
+        except Exception as e:                                  # noqa: BLE001
+            self.done.emit(None, e)
+
+
+class BusyDialog(QDialog):
+    """Окно «Подождите…»: сетевой запрос идёт в фоне, окно программы не зависает и не принимает лишних нажатий."""
+
+    def __init__(self, parent, text: str, fn):
+        super().__init__(parent)
+        self.setWindowTitle(APP_TITLE)
+        self.setModal(True)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint
+                            | Qt.WindowType.WindowTitleHint)
+        self.setMinimumWidth(360)
+        self.result_value = None
+        self.error = None
+        self._finished = False
+        lay = QVBoxLayout(self)
+        lay.setSpacing(12)
+        self.lbl = QLabel(text)
+        self.lbl.setWordWrap(True)
+        lay.addWidget(self.lbl)
+        bar = QProgressBar()
+        bar.setRange(0, 0)                    # «бегущая» полоса: ждём ответ сервера
+        bar.setTextVisible(False)
+        lay.addWidget(bar)
+        hint = QLabel("Это может занять до минуты. Окно закроется само.")
+        hint.setObjectName("caption")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        self._thread = _FnThread(fn, self)
+        self._thread.done.connect(self._on_done)
+        self._started = False
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not self._started:
+            self._started = True
+            QTimer.singleShot(0, self._thread.start)
+
+    def _on_done(self, result, error):
+        self.result_value, self.error, self._finished = result, error, True
+        self.accept()
+
+    def reject(self):                         # Esc не должен закрывать окно, пока идёт запрос
+        if self._finished:
+            super().reject()
+
+    def closeEvent(self, e):
+        if self._finished:
+            super().closeEvent(e)
+        else:
+            e.ignore()
+
+
+def run_busy(parent, text: str, fn):
+    """Выполняет fn() в фоне, показывая окно ожидания. Возвращает результат или бросает ту же ошибку.
+    Вызывать надо только функции, которые не трогают базу данных и интерфейс (сеть, почта)."""
+    dlg = BusyDialog(parent, text, fn)
+    dlg.exec()
+    dlg._thread.wait(5000)
+    if dlg.error is not None:
+        raise dlg.error
+    return dlg.result_value
 
 
 def _label(text: str, muted: bool = False, wrap: bool = True) -> QLabel:
@@ -74,6 +140,210 @@ def _set_result(lb: QLabel, ok: bool, text: str) -> None:
     lb.setText(text)
     lb.setStyleSheet(f"color:{theme.T('ok_txt') if ok else theme.T('bad_txt')}; font-weight:600;")
     lb.setVisible(True)
+
+
+# ---------------------------------------------------------------------------
+# Настройка бота: администратор (токен) и сотрудник (код подключения)
+# ---------------------------------------------------------------------------
+
+class TelegramBotSetup(QWidget):
+    """Две части одной настройки.
+
+    Администратор создаёт бота у @BotFather, вводит токен и получает «код подключения для сотрудников».
+    Обычный сотрудник токен не вводит: вставляет этот код один раз и дальше только подключает себя к боту."""
+
+    bot_changed = Signal()
+
+    def __init__(self, cfg: dict, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        self._token = (cfg.get("telegram_token") or "").strip()
+        self._username = (cfg.get("telegram_bot_username") or "").strip().lstrip("@")
+        role = cfg.get("telegram_role") or ("admin" if self._token else "user")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        row = QVBoxLayout()
+        self.rb_user = QRadioButton("Я сотрудник: подключаюсь к готовому боту")
+        self.rb_admin = QRadioButton("Я администратор: создаю и настраиваю бота")
+        row.addWidget(self.rb_user)
+        row.addWidget(self.rb_admin)
+        v.addLayout(row)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._page_user())
+        self.stack.addWidget(self._page_admin())
+        v.addWidget(self.stack)
+        (self.rb_admin if role == "admin" else self.rb_user).setChecked(True)
+        self.rb_user.toggled.connect(lambda *a: self._switch())
+        self._switch()
+        self._refresh_state()
+
+    # -- состояние
+    def token(self) -> str:
+        return self._token
+
+    def username(self) -> str:
+        return self._username
+
+    def role(self) -> str:
+        return "admin" if self.rb_admin.isChecked() else "user"
+
+    def _switch(self):
+        self.stack.setCurrentIndex(1 if self.rb_admin.isChecked() else 0)
+
+    def _set_bot(self, token: str, username: str):
+        self._token, self._username = token, username
+        self.cfg["telegram_token"], self.cfg["telegram_bot_username"] = token, username
+        self.cfg["telegram_role"] = self.role()
+        self._refresh_state()
+        self.bot_changed.emit()
+
+    def _refresh_state(self):
+        ok = bool(self._token)
+        if ok:
+            who = f"@{html.escape(self._username)}" if self._username else "бот"
+            self.lbl_user_state.setText(f"✅ Подключено к боту: <b>{who}</b>. Теперь в карточке сотрудника "
+                                        "доступны кнопки Telegram.")
+        else:
+            self.lbl_user_state.setText("Бот пока не подключён.")
+        self.btn_forget.setVisible(ok)
+        can_share = ok and bool(self._username)
+        self.ed_code_out.setText(tg.make_invite_code(self._token, self._username) if can_share else "")
+        self.btn_copy_code.setEnabled(can_share)
+        self.lbl_code_hint.setVisible(not can_share)
+
+    # -- часть для сотрудника
+    def _page_user(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 4, 0, 0)
+        v.addWidget(_label(
+            "Бота уже создал администратор: вам не нужно создавать его или вводить токен.<br>"
+            "1. Попросите администратора скопировать <b>код подключения</b> "
+            "(у него: «Настройки → Telegram → Я администратор → Скопировать код»).<br>"
+            "2. Вставьте код ниже и нажмите «Подключиться» (делается один раз).<br>"
+            "3. В карточке сотрудника нажмите «Пригласить в Telegram» и откройте ссылку на телефоне."))
+        form = QFormLayout()
+        self.ed_code_in = QLineEdit()
+        self.ed_code_in.setPlaceholderText("код подключения вида CT1-…")
+        form.addRow("Код подключения:", self.ed_code_in)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        self.btn_join = QPushButton("Подключиться")
+        self.btn_join.setObjectName("primary")
+        self.btn_join.clicked.connect(lambda *a: self._join())
+        self.btn_forget = QPushButton("Отключиться от бота")
+        self.btn_forget.clicked.connect(lambda *a: self._forget())
+        row.addWidget(self.btn_join)
+        row.addWidget(self.btn_forget)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.lbl_user_state = _label("")
+        v.addWidget(self.lbl_user_state)
+        self.lbl_user_res = _label("")
+        self.lbl_user_res.setVisible(False)
+        v.addWidget(self.lbl_user_res)
+        return w
+
+    def _join(self):
+        try:
+            token, user = tg.parse_invite_code(self.ed_code_in.text())
+        except ValueError as e:
+            _set_result(self.lbl_user_res, False, str(e))
+            return
+        try:
+            me = run_busy(self, "Проверяю бота в Telegram…", lambda: tg.get_me(token))
+        except Exception as e:                                  # noqa: BLE001
+            _set_result(self.lbl_user_res, False, tg.explain_error(e))
+            return
+        self.ed_code_in.clear()
+        self.ed_token.blockSignals(True)
+        self.ed_token.setText(token)
+        self.ed_token.blockSignals(False)
+        self._set_bot(token, me.get("username") or user)
+        _set_result(self.lbl_user_res, True, f"✔ Подключено к боту @{self._username}")
+
+    def _forget(self):
+        self.ed_token.blockSignals(True)
+        self.ed_token.clear()
+        self.ed_token.blockSignals(False)
+        self._set_bot("", "")
+        self.lbl_user_res.setVisible(False)
+        self.lbl_bot.setVisible(False)
+
+    # -- часть для администратора
+    def _page_admin(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 4, 0, 0)
+        v.addWidget(_label(
+            "<b>Один раз на всю организацию.</b><br>"
+            "1. В Telegram найдите <b>@BotFather</b> и отправьте ему <code>/newbot</code>.<br>"
+            "2. Придумайте имя и логин бота (логин заканчивается на <code>bot</code>).<br>"
+            "3. BotFather пришлёт <b>токен</b> вида <code>123456:ABC…</code>. Вставьте его ниже и нажмите "
+            "«Проверить бота».<br>"
+            "4. Скопируйте <b>код подключения</b> и отправьте его сотрудникам: им токен вводить не нужно."))
+        form = QFormLayout()
+        self.ed_token = QLineEdit(self._token)
+        self.ed_token.setPlaceholderText("токен бота от @BotFather")
+        form.addRow("Токен бота:", password_field(self.ed_token))
+        v.addLayout(form)
+        row = QHBoxLayout()
+        self.btn_bot = QPushButton("Проверить бота")
+        self.btn_bot.clicked.connect(lambda *a: self._check_bot())
+        row.addWidget(self.btn_bot)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.lbl_bot = _label(f"Бот: @{self._username}" if self._username else "")
+        self.lbl_bot.setVisible(bool(self._username))
+        v.addWidget(self.lbl_bot)
+        v.addWidget(_label("Код подключения для сотрудников:", muted=True))
+        crow = QHBoxLayout()
+        self.ed_code_out = QLineEdit()
+        self.ed_code_out.setReadOnly(True)
+        self.ed_code_out.setPlaceholderText("код появится после проверки бота")
+        self.btn_copy_code = QPushButton("Скопировать код")
+        self.btn_copy_code.clicked.connect(lambda *a: self._copy_code())
+        crow.addWidget(self.ed_code_out, 1)
+        crow.addWidget(self.btn_copy_code)
+        v.addLayout(crow)
+        self.lbl_code_hint = _label("Нажмите «Проверить бота»: программа узнает логин бота и составит код.")
+        v.addWidget(self.lbl_code_hint)
+        v.addWidget(_label("Код содержит токен бота: передавайте его только своим сотрудникам и не публикуйте. "
+                           "Если код попал не туда, у @BotFather выполните <code>/revoke</code> и раздайте новый.",
+                           muted=True))
+        self.ed_token.textChanged.connect(lambda *a: self._token_edited())
+        return w
+
+    def _token_edited(self):
+        t = self.ed_token.text().strip()
+        if t != self._token:
+            self._token, self._username = t, ""
+            self.lbl_bot.setVisible(False)
+            self._refresh_state()
+
+    def _check_bot(self):
+        token = self.ed_token.text().strip()
+        if not token:
+            _set_result(self.lbl_bot, False, "Вставьте токен бота.")
+            return
+        try:
+            me = run_busy(self, "Проверяю бота в Telegram…", lambda: tg.get_me(token))
+        except Exception as e:                                  # noqa: BLE001
+            _set_result(self.lbl_bot, False, tg.explain_error(e))
+            return
+        self._set_bot(token, me.get("username") or "")
+        _set_result(self.lbl_bot, True, f"✔ Бот найден: @{self._username}")
+
+    def _copy_code(self):
+        code = self.ed_code_out.text()
+        if not code:
+            return
+        try:
+            QApplication.clipboard().setText(code)
+        except Exception:                                       # noqa: BLE001
+            pass
+        _set_result(self.lbl_bot, True, "✔ Код скопирован. Отправьте его сотрудникам (письмо, мессенджер).")
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +398,8 @@ class TelegramBindPanel(QFrame):
         chat = (emp["telegram_chat_id"] or "") if emp else ""
         waiting = bool(emp and emp["tg_code"]) and not chat
         if not self._token():
-            self.lbl_status.setText("Telegram не настроен: токен бота вводится в «Настройки → Telegram».")
+            self.lbl_status.setText("Telegram не настроен. Откройте «Настройки → Telegram», выберите «Я сотрудник» "
+                                    "и вставьте код подключения, который даст администратор.")
         elif chat:
             self.lbl_status.setText(f"✅ Подключён: <b>{html.escape(emp['tg_name'] or chat)}</b>")
         elif waiting:
@@ -146,15 +417,15 @@ class TelegramBindPanel(QFrame):
     def _bot_username(self) -> str:
         name = (self.cfg.get("telegram_bot_username") or "").strip()
         if not name:
-            name = tg.get_me(self._token()).get("username") or ""
+            token = self._token()
+            name = run_busy(self, "Связываюсь с Telegram…", lambda: tg.get_me(token).get("username") or "")
             self.cfg["telegram_bot_username"] = name
             save_config(self.cfg)
         return name
 
     def invite(self):
         try:
-            with _Busy():
-                bot = self._bot_username()
+            bot = self._bot_username()
             emp = self._emp()
             code = (emp["tg_code"] if emp else "") or tg.new_code()
             self.db.set_employee_tg_code(self.emp_id, code)
@@ -177,8 +448,9 @@ class TelegramBindPanel(QFrame):
     def check(self):
         emp = self._emp()
         try:
-            with _Busy():
-                m = tg.match_code(tg.find_starts(self._token()), emp["tg_code"] if emp else "")
+            token, code = self._token(), (emp["tg_code"] if emp else "")
+            m = run_busy(self, "Проверяю подключение в Telegram…",
+                         lambda: tg.match_code(tg.find_starts(token), code))
         except Exception as e:                                  # noqa: BLE001
             _set_result(self.lbl_result, False, tg.explain_error(e))
             return
@@ -188,7 +460,8 @@ class TelegramBindPanel(QFrame):
             return
         self.db.set_employee_telegram(self.emp_id, m["chat_id"], m["name"])
         try:
-            tg.send_message(self._token(), m["chat_id"], tg.welcome_text(emp["name"]))
+            token, chat, hello = self._token(), m["chat_id"], tg.welcome_text(emp["name"])
+            run_busy(self, "Отправляю приветствие…", lambda: tg.send_message(token, chat, hello))
         except Exception as e:                                  # noqa: BLE001
             log_error(f"Приветствие в Telegram: {e}")
         _set_result(self.lbl_result, True, f"Подключено: {m['name']}")
@@ -198,9 +471,9 @@ class TelegramBindPanel(QFrame):
     def test(self):
         emp = self._emp()
         try:
-            with _Busy():
-                tg.send_message(self._token(), emp["telegram_chat_id"],
-                                "🔔 Проверка связи: уведомления из программы учёта удостоверений работают.")
+            token, chat = self._token(), emp["telegram_chat_id"]
+            run_busy(self, "Отправляю тестовое сообщение…", lambda: tg.send_message(
+                token, chat, "🔔 Проверка связи: уведомления из программы учёта удостоверений работают."))
         except Exception as e:                                  # noqa: BLE001
             _set_result(self.lbl_result, False, tg.explain_error(e))
             return
@@ -344,21 +617,10 @@ class FirstRunWizard(QDialog):
     def _p_tg(self):
         w, v = self._page("Telegram (по желанию)")
         v.addWidget(_label("Кроме письма уведомление придёт и в Telegram: так его проще не пропустить. "
-                           "Если Telegram не нужен или токена бота нет, нажмите «Далее»."))
-        form = QFormLayout()
-        self.ed_token = QLineEdit()
-        self.ed_token.setPlaceholderText("токен бота (выдаёт администратор)")
-        form.addRow("Токен бота:", password_field(self.ed_token))
-        v.addLayout(form)
-        row = QHBoxLayout()
-        self.btn_bot = QPushButton("Проверить бота")
-        self.btn_bot.clicked.connect(lambda *a: self._check_bot())
-        row.addWidget(self.btn_bot)
-        row.addStretch(1)
-        v.addLayout(row)
-        self.lbl_bot = _label("")
-        self.lbl_bot.setVisible(False)
-        v.addWidget(self.lbl_bot)
+                           "Выберите свою роль. Если Telegram не нужен, нажмите «Далее»."))
+        self.tg_setup = TelegramBotSetup(self.cfg)
+        self.tg_setup.bot_changed.connect(self._rebuild_tg_panel)
+        v.addWidget(self.tg_setup)
         self.tg_holder = QVBoxLayout()
         v.addLayout(self.tg_holder)
         self.tg_panel = None
@@ -383,7 +645,7 @@ class FirstRunWizard(QDialog):
         self.lbl_summary = _label("")
         v.addWidget(self.lbl_summary)
         self.cb_big = QCheckBox("Увеличить текст и кнопки (удобнее читать; вступит в силу после перезапуска)")
-        self.cb_big.setChecked(str(self.cfg.get("ui_scale", "auto")) not in ("auto", "", "1.0") or bool(self.cfg.get("big_font")))
+        self.cb_big.setChecked(str(self.cfg.get("ui_scale", "1.0")) not in ("auto", "", "1.0") or bool(self.cfg.get("big_font")))
         v.addWidget(self.cb_big)
         v.addWidget(_label("Программа работает в фоне и сворачивается в значок у часов. Закрытие окна "
                            "крестиком не выключает её: так напоминания придут вовремя.", muted=True))
@@ -432,12 +694,12 @@ class FirstRunWizard(QDialog):
 
     def _finish(self):
         self.cfg["wizard_done"] = True
-        before = str(self.cfg.get("ui_scale", "auto"))
+        before = str(self.cfg.get("ui_scale", "1.0"))
         if self.cb_big.isChecked():
             if before in ("auto", "", "1.0"):
                 self.cfg["ui_scale"] = "1.25"
         elif before not in ("auto", "", "1.0"):
-            self.cfg["ui_scale"] = "auto"
+            self.cfg["ui_scale"] = "1.0"
         self.cfg["big_font"] = False
         save_config(self.cfg)
         if before != str(self.cfg["ui_scale"]) and self.big_font_cb:
@@ -507,9 +769,10 @@ class FirstRunWizard(QDialog):
             return
         to = [self.cfg.get("from_addr")]
         try:
-            with _Busy():
-                send_email(self.cfg, to, "Проверка почты — учёт удостоверений",
-                           "Почта настроена правильно. Это тестовое письмо можно удалить.")
+            cfg = dict(self.cfg)
+            run_busy(self, "Отправляю тестовое письмо…", lambda: send_email(
+                cfg, to, "Проверка почты — учёт удостоверений",
+                "Почта настроена правильно. Это тестовое письмо можно удалить."))
         except Exception as e:                                  # noqa: BLE001
             self.mail_ok = False
             _set_result(self.lbl_mail_res, False, explain_mail_error(e))
@@ -529,7 +792,6 @@ class FirstRunWizard(QDialog):
 
     # -- шаг «Telegram»
     def _enter_tg(self):
-        self.ed_token.setText(self.cfg.get("telegram_token", ""))
         self._rebuild_tg_panel()
 
     def _rebuild_tg_panel(self):
@@ -537,33 +799,18 @@ class FirstRunWizard(QDialog):
             self.tg_panel.setParent(None)
             self.tg_panel.deleteLater()
             self.tg_panel = None
-        if self.emp_id and self.ed_token.text().strip():
-            self.cfg["telegram_token"] = self.ed_token.text().strip()
-            self.tg_panel = TelegramBindPanel(self.db, self.cfg, self.emp_id)
+        if self.emp_id and self.tg_setup.token():
+            self.tg_panel = QWidget()
+            lay = QVBoxLayout(self.tg_panel)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(_label("<b>Подключить Telegram вам лично:</b>"))
+            lay.addWidget(TelegramBindPanel(self.db, self.cfg, self.emp_id))
             self.tg_holder.addWidget(self.tg_panel)
 
-    def _check_bot(self):
-        token = self.ed_token.text().strip()
-        if not token:
-            _set_result(self.lbl_bot, False, "Вставьте токен бота.")
-            return
-        try:
-            with _Busy():
-                me = tg.get_me(token)
-        except Exception as e:                                  # noqa: BLE001
-            _set_result(self.lbl_bot, False, tg.explain_error(e))
-            return
-        self.cfg["telegram_token"] = token
-        self.cfg["telegram_bot_username"] = me.get("username") or ""
-        save_config(self.cfg)
-        _set_result(self.lbl_bot, True, f"✔ Бот найден: @{me.get('username')}")
-        self._rebuild_tg_panel()
-
     def _leave_tg(self):
-        token = self.ed_token.text().strip()
-        if token != (self.cfg.get("telegram_token") or ""):
-            self.cfg["telegram_token"] = token
-            self.cfg["telegram_bot_username"] = ""
+        self.cfg["telegram_token"] = self.tg_setup.token()
+        self.cfg["telegram_bot_username"] = self.tg_setup.username()
+        self.cfg["telegram_role"] = self.tg_setup.role()
         save_config(self.cfg)
 
     # -- шаг «Удостоверение»

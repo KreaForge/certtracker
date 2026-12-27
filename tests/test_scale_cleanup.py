@@ -23,7 +23,11 @@ class AutoScale(unittest.TestCase):
         self.assertEqual(core.auto_ui_scale(1920, 300, 0), 1.0)
 
     def test_never_above_limit(self):
-        self.assertLessEqual(core.auto_ui_scale(3840, 300, 1.0), 1.75)
+        self.assertLessEqual(core.auto_ui_scale(3840, 300, 1.0), 1.5)
+
+    def test_default_is_100_percent(self):
+        self.assertEqual(core.DEFAULT_CONFIG["ui_scale"], "1.0")
+        self.assertEqual(core.resolve_ui_scale(core.DEFAULT_CONFIG["ui_scale"], 1.5), 1.0)
 
     def test_resolve(self):
         self.assertEqual(core.resolve_ui_scale("auto", 1.5), 1.5)

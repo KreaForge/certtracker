@@ -6,17 +6,67 @@
 по коду из getUpdates узнаёт его chat_id. Дальше уведомления уходят туда вместе с письмами.
 """
 
+import base64
 import html as html_lib
 import json
+import re
 import secrets
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import datetime
 
 API_BASE = "https://api.telegram.org"      # в тестах заменяется на локальный сервер
 TIMEOUT = 20
+
+
+CODE_PREFIX = "CT1-"
+TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{25,}$")
+
+
+def make_invite_code(token: str, username: str = "") -> str:
+    """Код подключения для сотрудников: токен и логин бота одной строкой с контрольной суммой.
+
+    Это не шифрование, а удобная упаковка: код нужно передавать только своим сотрудникам."""
+    token = (token or "").strip()
+    if not TOKEN_RE.match(token):
+        raise ValueError("Сначала введите и проверьте токен бота.")
+    payload = json.dumps({"t": token, "b": (username or "").strip().lstrip("@")},
+                         separators=(",", ":"), ensure_ascii=False)
+    body = base64.urlsafe_b64encode(payload.encode("utf-8")).decode("ascii").rstrip("=")
+    return f"{CODE_PREFIX}{body}-{zlib.crc32(body.encode('ascii')) & 0xFFFFFFFF:08X}"
+
+
+def parse_invite_code(text: str):
+    """Код подключения (или сам токен) -> (токен, логин бота). Ошибка: ValueError с понятным текстом."""
+    raw = re.sub(r"\s+", "", text or "")
+    if not raw:
+        raise ValueError("Вставьте код подключения, который дал администратор.")
+    if TOKEN_RE.match(raw):
+        return raw, ""
+    if not raw.upper().startswith(CODE_PREFIX):
+        raise ValueError("Это не похоже на код подключения. Он начинается с «CT1-»: попросите администратора "
+                         "скопировать его в «Настройки → Telegram».")
+    body_crc = raw[len(CODE_PREFIX):]
+    if "-" not in body_crc:
+        raise ValueError("Код неполный: скопируйте его целиком.")
+    body, crc = body_crc.rsplit("-", 1)
+    try:
+        ok = (zlib.crc32(body.encode("ascii")) & 0xFFFFFFFF) == int(crc, 16)
+    except (ValueError, UnicodeEncodeError):
+        ok = False
+    if not ok:
+        raise ValueError("Код повреждён или скопирован не полностью. Скопируйте его ещё раз целиком.")
+    try:
+        data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode("utf-8"))
+        token, user = str(data["t"]).strip(), str(data.get("b") or "").strip().lstrip("@")
+    except Exception:                                           # noqa: BLE001
+        raise ValueError("Код не читается. Скопируйте его ещё раз целиком.") from None
+    if not TOKEN_RE.match(token):
+        raise ValueError("В коде нет корректного токена бота. Попросите администратора скопировать код заново.")
+    return token, user
 
 
 class TelegramError(Exception):

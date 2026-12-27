@@ -259,39 +259,3 @@ def apply_import(db: Database, items: list) -> dict:
             db.add_cert(emp_id, it["cert"], it["start"], it["end"], 0, it["period"])
             res["new"] += 1
     return res
-
-
-def write_import_template(path: str):
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Удостоверения"
-    ws.append(IMPORT_HEADERS)
-    for i, w in enumerate((32, 28, 44, 18, 16, 16), start=1):
-        ws.column_dimensions[chr(64 + i)].width = w
-    for c in ws[1]:
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = PatternFill("solid", fgColor="4C6FFF")
-        c.alignment = Alignment(vertical="center")
-    for r in range(2, 202):
-        ws.cell(r, 5).number_format = "DD.MM.YYYY"
-        ws.cell(r, 6).number_format = "DD.MM.YYYY"
-    ws.freeze_panes = "A2"
-    h = wb.create_sheet("Как заполнять")
-    for line in (
-        "КАК ЗАПОЛНИТЬ ШАБЛОН",
-        "",
-        "1. На листе «Удостоверения» заполните по одной строке на каждое удостоверение.",
-        "2. Сотрудник — полностью ФИО (одинаково во всех своих строках). E-mail можно указать в любой одной строке.",
-        "3. Удостоверение — название, например: Охрана труда А; Электробезопасность.",
-        "4. Периодичность — по желанию (например: раз в 3 года).",
-        "5. Дата выдачи и Действует до — в формате ДД.ММ.ГГГГ, например 15.03.2026.",
-        "6. Сохраните файл и отправьте руководителю. Строку с примером не нужно — просто заполняйте со второй строки.",
-        "",
-        "Руководитель загружает файл в программе: Сотрудники → Импорт из Excel/CSV.",
-    ):
-        h.append([line])
-    h.column_dimensions["A"].width = 110
-    h["A1"].font = Font(bold=True, size=13)
-    wb.save(path)

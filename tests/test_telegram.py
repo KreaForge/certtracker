@@ -136,3 +136,34 @@ class TelegramTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InviteCode(unittest.TestCase):
+    """Код подключения: администратор копирует, сотрудник вставляет, токен вручную вводить не нужно."""
+
+    TOKEN = "123456789:AAH_abcdefghijklmnopqrstuvwxyz0123456"
+
+    def test_roundtrip(self):
+        code = tg.make_invite_code(self.TOKEN, "@my_bot")
+        self.assertTrue(code.startswith("CT1-"))
+        self.assertEqual(tg.parse_invite_code(code), (self.TOKEN, "my_bot"))
+
+    def test_survives_line_breaks_and_spaces(self):
+        code = tg.make_invite_code(self.TOKEN, "my_bot")
+        wrapped = code[:30] + "\n  " + code[30:60] + " \r\n" + code[60:]
+        self.assertEqual(tg.parse_invite_code("  " + wrapped + "  "), (self.TOKEN, "my_bot"))
+
+    def test_raw_token_is_accepted(self):
+        self.assertEqual(tg.parse_invite_code(self.TOKEN), (self.TOKEN, ""))
+
+    def test_damaged_code_is_rejected(self):
+        code = tg.make_invite_code(self.TOKEN, "my_bot")
+        for bad in ("", "привет", "CT1-", code[:-1] + ("0" if code[-1] != "0" else "1"), code[:40]):
+            with self.assertRaises(ValueError):
+                tg.parse_invite_code(bad)
+
+    def test_make_requires_valid_token(self):
+        with self.assertRaises(ValueError):
+            tg.make_invite_code("", "bot")
+        with self.assertRaises(ValueError):
+            tg.make_invite_code("не токен", "bot")

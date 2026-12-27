@@ -60,13 +60,6 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             imp.read_import_rows(path)
 
-    @unittest.skipUnless(HAS_XLSX, "нет openpyxl")
-    def test_xlsx_template_is_readable(self):
-        path = os.path.join(_env.DATA, "tpl.xlsx")
-        imp.write_import_template(path)
-        rows = imp.read_import_rows(path)           # шаблон содержит строки-примеры
-        self.assertIsInstance(rows, list)
-
 
 class ReportRoundTrip(unittest.TestCase):
     """Файл отчёта из письма можно загрузить обратно в программу (например, у руководителя)."""

@@ -100,7 +100,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem, QProgressBar, QTextEdit, QScrollArea, QSizePolicy
 )
 
-from ct_wizard import FirstRunWizard, TelegramBindPanel, password_field
+from ct_wizard import FirstRunWizard, TelegramBindPanel, TelegramBotSetup, password_field, run_busy
 import ct_telegram as tg
 import ct_theme as theme
 
@@ -364,27 +364,6 @@ def import_action(parent, db: Database) -> bool:
         f"Импорт выполнен.\nДобавлено удостоверений: {res['new']}\nПродлено: {res['update']}\n"
         f"Новых сотрудников: {res['employees']}")
     return True
-
-def save_template_action(parent) -> bool:
-    start_dir = os.path.join(os.path.expanduser("~"), "Desktop")
-    if not os.path.isdir(start_dir):
-        start_dir = os.path.expanduser("~")
-    path, _ = QFileDialog.getSaveFileName(parent, "Шаблон для сотрудника",
-                                          os.path.join(start_dir, "Шаблон_удостоверения.xlsx"), "Excel (*.xlsx)")
-    if not path:
-        return False
-    if not path.lower().endswith(".xlsx"):
-        path += ".xlsx"
-    try:
-        write_import_template(path)
-        QMessageBox.information(parent, APP_TITLE,
-                                f"Шаблон сохранён:\n{path}\n\nОтправьте его сотруднику: он заполнит и вернёт файл, "
-                                "а вы загрузите его через «Сотрудники → Импорт из файла».")
-        return True
-    except Exception as e:
-        log_error(f"Шаблон: {e}")
-        QMessageBox.critical(parent, APP_TITLE, f"Не удалось сохранить шаблон:\n{e}")
-        return False
 
 # ---------------------------------------------------------------------------
 # Автообновление через GitHub Releases
@@ -701,6 +680,7 @@ QTableWidget, QListWidget {
     border: 1px solid rgba(255, 255, 255, 0.95);
     border-radius: 16px;
     gridline-color: transparent;
+    alternate-background-color: rgba(30, 40, 70, 0.035);
     selection-background-color: rgba(76, 111, 255, 0.14);
     selection-color: #1F2430;
     outline: 0;
@@ -1675,13 +1655,13 @@ class EmployeeDialog(QDialog):
         form.addRow("", self.cb_use_as_sender)
         lay.addLayout(form)
 
-        # Telegram: привязка возможна, когда сотрудник уже сохранён
-        if db is not None and cfg is not None and emp_id and (cfg.get("telegram_token") or "").strip():
+        # Telegram: панель видна всегда; без настроенного бота кнопки неактивны и есть подсказка
+        if db is not None and cfg is not None and emp_id:
             cap = QLabel("Уведомления в Telegram")
             cap.setStyleSheet("font-weight:700; margin-top:6px;")
             lay.addWidget(cap)
             lay.addWidget(TelegramBindPanel(db, cfg, emp_id))
-        elif cfg is not None and (cfg.get("telegram_token") or "").strip() and is_new:
+        elif cfg is not None and is_new:
             hint = QLabel("Telegram можно подключить после сохранения сотрудника: откройте его карточку ещё раз.")
             hint.setObjectName("caption")
             hint.setWordWrap(True)
@@ -2032,7 +2012,9 @@ def send_report_action(parent, db: Database, cfg: dict,
             subject = f"Отчёт по удостоверениям: {employees[0]['name']} на {date.today():%d.%m.%Y}"
         else:
             subject = f"Отчёт по удостоверениям на {date.today():%d.%m.%Y}"
-        send_email(cfg, to, subject, text, attachments=attachments, html=html_body)
+        cfg_copy = dict(cfg)
+        run_busy(parent, "Отправляю отчёт на почту…",
+                 lambda: send_email(cfg_copy, to, subject, text, attachments=attachments, html=html_body))
         QMessageBox.information(parent, APP_TITLE, f"Отчёт отправлен на: {', '.join(to)}")
         return True
     except Exception as e:
@@ -2225,7 +2207,9 @@ def backup_email_action(parent, db: Database, cfg: dict) -> bool:
     try:
         dest = make_backup(db)
         subject, body, html = backup_mail_texts()
-        refused = send_email(cfg, to, subject, body, attachments=[dest], html=html) or {}
+        cfg_copy = dict(cfg)
+        refused = run_busy(parent, "Отправляю резервную копию на почту…",
+                           lambda: send_email(cfg_copy, to, subject, body, attachments=[dest], html=html)) or {}
         db.log_mail("backup", "manual", "", subject, to, [], "sent",
                     "Сервер отклонил: " + ", ".join(refused) if refused else "Отправлено вручную")
         msg = f"Бэкап отправлен на: {', '.join(to)}"
@@ -2352,7 +2336,7 @@ class SettingsDialog(QDialog):
         self.cmb_scale = QComboBox()
         for key, title in UI_SCALE_CHOICES:
             self.cmb_scale.addItem(title, key)
-        cur = str(self.cfg.get("ui_scale", "auto") or "auto")
+        cur = str(self.cfg.get("ui_scale", "1.0") or "1.0")
         if cur == "auto" and self.cfg.get("big_font"):
             cur = "1.25"
         idx = self.cmb_scale.findData(cur)
@@ -2376,56 +2360,17 @@ class SettingsDialog(QDialog):
         w = QWidget()
         v = QVBoxLayout(w)
         v.setSpacing(10)
-        info = QLabel(
+        v.addWidget(QLabel(
             "<b>Уведомления в Telegram</b> приходят сотруднику вместе с письмами: за "
             f"{int(self.cfg.get('notify_days') or DEFAULT_NOTIFY_DAYS)} дней до окончания и при просрочке "
-            "(по одному разу, с контролем отправки). Бесплатно.<br><br>"
-            "<b>Как создать бота (один раз, администратору):</b><br>"
-            "1. В Telegram найдите <b>@BotFather</b> и отправьте ему <code>/newbot</code>.<br>"
-            "2. Придумайте имя и логин бота (логин должен заканчиваться на <code>bot</code>).<br>"
-            "3. BotFather пришлёт <b>токен</b> вида <code>123456:ABC…</code>. Вставьте его ниже.<br>"
-            "4. Нажмите «Проверить бота». Затем в карточке сотрудника нажмите «Пригласить в Telegram».")
-        info.setWordWrap(True)
-        info.setTextFormat(Qt.TextFormat.RichText)
-        v.addWidget(info)
-        form = QFormLayout()
-        self.ed_tg_token = QLineEdit(self.cfg.get("telegram_token", ""))
-        self.ed_tg_token.setEchoMode(QLineEdit.EchoMode.Password)
-        self.ed_tg_token.setPlaceholderText("токен бота от @BotFather")
-        form.addRow("Токен бота:", password_field(self.ed_tg_token))
-        v.addLayout(form)
-        row = QHBoxLayout()
-        btn = QPushButton("Проверить бота")
-        btn.clicked.connect(lambda *a: self._check_bot())
-        row.addWidget(btn)
-        row.addStretch(1)
-        v.addLayout(row)
-        self.lbl_tg = QLabel(
-            f"Бот: @{self.cfg['telegram_bot_username']}" if self.cfg.get("telegram_bot_username") else "")
-        self.lbl_tg.setWordWrap(True)
-        v.addWidget(self.lbl_tg)
-        warn = QLabel("Токен даёт управление ботом. Не показывайте его посторонним и не публикуйте.")
-        warn.setObjectName("caption")
-        warn.setWordWrap(True)
-        v.addWidget(warn)
+            "(по одному разу, с контролем отправки). Бесплатно."))
+        v.itemAt(0).widget().setWordWrap(True)
+        v.itemAt(0).widget().setTextFormat(Qt.TextFormat.RichText)
+        self._tg_cfg = dict(self.cfg)                           # рабочая копия: «Отмена» ничего не меняет
+        self.tg_setup = TelegramBotSetup(self._tg_cfg)
+        v.addWidget(self.tg_setup)
         v.addStretch(1)
         return w
-
-    def _check_bot(self):
-        token = self.ed_tg_token.text().strip()
-        if not token:
-            self.lbl_tg.setText("Вставьте токен бота.")
-            return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            me = tg.get_me(token)
-        except Exception as e:
-            self.lbl_tg.setText("❌ " + tg.explain_error(e))
-            return
-        finally:
-            QApplication.restoreOverrideCursor()
-        self.cfg["telegram_bot_username"] = me.get("username") or ""
-        self.lbl_tg.setText(f"✅ Бот найден: @{me.get('username')}")
 
     def _mail_tab(self):
         w = QWidget()
@@ -2663,10 +2608,9 @@ class SettingsDialog(QDialog):
             "ui_scale": self.cmb_scale.currentData(),
             "big_font": False,
             "theme": self.cmb_theme.currentData() or "light",
-            "telegram_token": self.ed_tg_token.text().strip(),
-            "telegram_bot_username": (self.cfg.get("telegram_bot_username", "")
-                                      if self.ed_tg_token.text().strip() == (self.cfg.get("telegram_token") or "").strip()
-                                      or self.lbl_tg.text().startswith("✅") else ""),
+            "telegram_token": self.tg_setup.token(),
+            "telegram_bot_username": self.tg_setup.username(),
+            "telegram_role": self.tg_setup.role(),
         }
 
     def _current_cfg(self):
@@ -2679,12 +2623,12 @@ class SettingsDialog(QDialog):
         save_config(self.cfg)
 
     def accept(self):
-        big_before = str(self.cfg.get("ui_scale", "auto"))
+        big_before = str(self.cfg.get("ui_scale", "1.0"))
         theme_before = self.cfg.get("theme", "light")
         self._apply()
         if theme_before != self.cfg.get("theme", "light"):
             cert_app().apply_theme()
-        if big_before != str(self.cfg.get("ui_scale", "auto")):
+        if big_before != str(self.cfg.get("ui_scale", "1.0")):
             QMessageBox.information(self, APP_TITLE, "Масштаб интерфейса изменится после перезапуска программы "
                                     "(значок в трее → «Выход», затем запустите её снова).")
         if sys.platform == "win32" and not set_autostart(self.cb_autostart.isChecked()):
@@ -2698,12 +2642,12 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(self, APP_TITLE, "Укажите адрес получателя или отправителя для теста.")
             return
         try:
-            send_email(
+            run_busy(self, "Отправляю тестовое письмо…", lambda: send_email(
                 cfg,
                 to,
                 "Тестовое письмо — учёт удостоверений",
                 "Настройки почты работают корректно.\n\n— Система учёта удостоверений"
-            )
+            ))
             QMessageBox.information(self, APP_TITLE, f"Тестовое письмо отправлено на: {', '.join(to)}")
         except Exception as e:
             QMessageBox.critical(self, APP_TITLE, f"Не удалось отправить письмо:\n{explain_mail_error(e)}")
@@ -3361,11 +3305,8 @@ class MainWindow(QMainWindow):
         menu_emp.addAction(self.act_del_emp)
         menu_emp.addSeparator()
         act_import = QAction("Импорт из файла (отчёт из письма, Excel, CSV)…", self)
-        act_tpl = QAction("Шаблон для заполнения (Excel)…", self)
         act_import.triggered.connect(lambda *a: self.import_data())
-        act_tpl.triggered.connect(lambda *a: save_template_action(self))
         menu_emp.addAction(act_import)
-        menu_emp.addAction(act_tpl)
         menu_emp.addSeparator()
         act_wizard = QAction("Мастер настройки…", self)
         act_wizard.triggered.connect(lambda *a: cert_app().show_wizard())
@@ -4106,7 +4047,7 @@ class CertApp(QObject):
             self.auto_scale = auto_ui_scale(scr.geometry().width() * dpr, float(scr.physicalSize().width()), dpr)
         except Exception:                                       # noqa: BLE001
             log_error("Определение масштаба экрана:\n" + traceback.format_exc())
-        setting = str(self.cfg.get("ui_scale", "auto") or "auto")
+        setting = str(self.cfg.get("ui_scale", "1.0") or "1.0")
         if setting == "auto" and self.cfg.get("big_font"):      # старая настройка «Крупный шрифт»
             setting = "1.25"
         UI_SCALE = resolve_ui_scale(setting, self.auto_scale)
